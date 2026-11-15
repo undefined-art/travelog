@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { deriveKey, open, rnd, seal } from './crypto'
-import { index, search, type City } from './cities'
-import { bounds, km, mainBounds, unwrap } from './geo'
+import { index, parse, search, type City } from './cities'
+import { bounds, km, mainBounds, simplify, unwrap } from './geo'
 import { META } from './world'
 import { countryName } from './names'
 import { onThisDay, report, tripLines } from './stats'
@@ -21,11 +21,35 @@ describe('crypto', () => {
 })
 
 describe('geo', () => {
-  it('unwraps antimeridian rings into continuous longitudes', () => {
+  it('a ring that hops across the antimeridian is made continuous, then split into two clean pieces', () => {
     const r = { type: 'Feature', properties: { name: 'R' }, geometry: { type: 'Polygon', coordinates: [[[170, 0], [180, 0], [-170, 0], [-170, 10], [180, 10], [170, 10], [170, 0]]] } } as any
     unwrap([r])
-    expect(Math.max(...r.geometry.coordinates[0].map((c: number[]) => c[0]))).toBe(190)
-    expect(Math.min(...r.geometry.coordinates[0].map((c: number[]) => c[0]))).toBe(170)
+    const rings: number[][][] = r.geometry.coordinates.map((p: number[][][]) => p[0])
+    expect(rings).toHaveLength(2)
+    for (const ring of rings) for (let i = 1; i < ring.length; i++) expect(Math.abs(ring[i][0] - ring[i - 1][0])).toBeLessThan(30) // no edge across the world
+  })
+  it('a shape past the date line is split there and its far part lands on the other edge', () => {
+    const ring = [[170, 60], [190, 60], [190, 70], [170, 70], [170, 60]]
+    const f = { type: 'Feature', properties: { name: 'R' }, geometry: { type: 'Polygon', coordinates: [ring] } } as any
+    unwrap([f])
+    expect(f.geometry.type).toBe('MultiPolygon')
+    const xs = f.geometry.coordinates.map((p: number[][][]) => [Math.min(...p[0].map((c) => c[0])), Math.max(...p[0].map((c) => c[0]))])
+    expect(xs).toEqual([[170, 180], [-180, -170]])
+    for (const p of f.geometry.coordinates) for (const c of p[0]) expect(Math.abs(c[0])).toBeLessThanOrEqual(180)
+  })
+  it('Antarctica: pole-cap ring + coast hole becomes one flat polygon without a line across the world', () => {
+    const coast = [[-180, -84], [-90, -80], [0, -70], [90, -66], [179, -74], [-180, -84]]
+    const f = { type: 'Feature', properties: { name: 'A' }, geometry: { type: 'MultiPolygon', coordinates: [[[[-180, -89.999], [0, -89.999], [179, -89.999], [-180, -89.999]], coast]] } } as any
+    unwrap([f])
+    const poly = f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates[0]
+    expect(poly).toHaveLength(1) // the coast is no longer a hole
+    const ring: number[][] = poly[0]
+    for (let i = 1; i < ring.length; i++) { // only the bottom (pole) edge may span the world
+      const jump = Math.abs(ring[i][0] - ring[i - 1][0]) > 170
+      expect(!jump || (ring[i][1] < -89 && ring[i - 1][1] < -89)).toBe(true)
+    }
+    expect(Math.min(...ring.map((p) => p[0]))).toBe(-180); expect(Math.max(...ring.map((p) => p[0]))).toBe(180)
+    expect(Math.max(...ring.map((p) => p[1]))).toBe(-66)
   })
   it('world table from the build step: unique names, sane boxes', () => {
     expect(META.length).toBeGreaterThan(200)
@@ -35,19 +59,29 @@ describe('geo', () => {
     expect(fr.b[0][0]).toBeLessThan(2.35); expect(fr.b[1][0]).toBeGreaterThan(2.35) // Paris longitude inside the framing box
     expect(fr.b[0][1]).toBeLessThan(48.85); expect(fr.b[1][1]).toBeGreaterThan(48.85)
   })
-  it('build step writes versioned outline files; thinned outlines are much shorter and stay closed', () => {
-    type P = { rings: number[][][]; coarse: number[][][]; bb: number[] }
-    const files = import.meta.glob<P[]>('../public/geo/*/*.json', { eager: true, import: 'default' })
-    const paths = Object.keys(files)
-    expect(new Set(paths.map((p) => p.split('/')[3])).size).toBe(1) // exactly one data version on disk
-    expect(paths).toHaveLength(META.length)
-    const fr = META.find((m) => m.n === 'France')!
-    const pieces = files[paths.find((p) => p.endsWith(`/${fr.i}.json`))!]
-    const main = pieces.reduce((a, b) => (b.rings[0].length > a.rings[0].length ? b : a))
-    expect(main.coarse[0].length).toBeLessThan(main.rings[0].length / 2) // simplification really happened (it once silently did nothing)
-    expect(main.coarse[0].length).toBeGreaterThan(20)
-    expect(main.rings[0][0]).toEqual(main.rings[0].at(-1)) // closed ring
-    expect(main.bb[0]).toBeLessThan(2.35); expect(main.bb[2]).toBeGreaterThan(2.35)
+  it('simplify thins a closed ring a lot, keeps it closed and keeps its shape (it once silently did nothing)', () => {
+    const ring = Array.from({ length: 400 }, (_, i) => [Math.cos((i / 400) * 2 * Math.PI) * 10 + (i % 2) * 0.001, Math.sin((i / 400) * 2 * Math.PI) * 10])
+    ring.push(ring[0])
+    const s = simplify(ring, 0.05)
+    expect(s.length).toBeLessThan(ring.length / 3)
+    expect(s.length).toBeGreaterThan(20)
+    expect(s[0]).toEqual(s.at(-1))
+    for (const p of s) expect(Math.abs(Math.hypot(p[0], p[1]) - 10)).toBeLessThan(0.1) // still on the circle
+  })
+  it('the generated world file: all longitudes within +-180, Antarctica is one coast polygon, Chukotka sits on the west edge', () => {
+    type G = { features: { properties: { name: string }; geometry: { type: string; coordinates: any } }[] }
+    const raw = import.meta.glob<string>('../public/world.geojson', { eager: true, query: '?raw', import: 'default' })['../public/world.geojson']
+    const world = JSON.parse(raw) as G
+    const polys = (f: G['features'][0]) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][][]
+    for (const f of world.features) for (const p of polys(f)) for (const r of p) for (const c of r) expect(Math.abs(c[0])).toBeLessThanOrEqual(180)
+    const ant = polys(world.features.find((f) => f.properties.name === 'Antarctica')!).reduce((a, b) => (b[0].length > a[0].length ? b : a))
+    expect(ant).toHaveLength(1) // no hole
+    for (let i = 1; i < ant[0].length; i++) {
+      const jump = Math.abs(ant[0][i][0] - ant[0][i - 1][0]) > 170
+      expect(!jump || (ant[0][i][1] < -89 && ant[0][i - 1][1] < -89)).toBe(true) // only the pole edge spans the world
+    }
+    const ru = polys(world.features.find((f) => f.properties.name === 'Russia')!)
+    expect(ru.some((p) => Math.min(...p[0].map((c) => c[0])) < -165)).toBe(true) // the far-east tip
   })
   it('bounds uses the biggest polygon only', () => {
     const f = { type: 'Feature', properties: { name: 'M' }, geometry: { type: 'MultiPolygon', coordinates: [[[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]], [[[100, 50], [101, 50], [101, 51], [100, 51], [100, 50]]]] } } as any
@@ -77,6 +111,26 @@ describe('trips', () => {
     const lines = tripLines(vs)
     expect(lines).toHaveLength(2)
     expect(lines[0].map((x) => x.id)).toEqual(['2', '1'])
+  })
+})
+
+describe('city list format', () => {
+  const pack = (n: number) => Math.round(n).toString(36).padStart(3, '0')
+  const line = (name: string, iso: string, lat: number, lng: number) => `${name}|${iso}${pack((lat + 90) * 100)}${pack((lng + 180) * 100)}`
+  it('round-trips names (even with odd characters) and coordinates to 0.01 degree', () => {
+    const rows = parse([line('Paris', 'FR', 48.85, 2.35), line('São Paulo', 'BR', -23.55, -46.63), line('Nuku\'alofa', 'TO', -21.14, -175.2), line('Tromsø', 'NO', 69.65, 18.96)].join('\n'))
+    expect(rows[0].slice(0, 2)).toEqual(['Paris', 'FR']); expect(rows[0][2]).toBeCloseTo(48.85, 2); expect(rows[0][3]).toBeCloseTo(2.35, 2)
+    expect(rows[1][0]).toBe('São Paulo'); expect(rows[1][1]).toBe('BR')
+    expect(rows[2][2]).toBeCloseTo(-21.14, 2); expect(rows[2][3]).toBeCloseTo(-175.2, 2)
+    expect(rows[3][2]).toBeCloseTo(69.65, 2); expect(rows[3][3]).toBeCloseTo(18.96, 2)
+  })
+  it('the shipped list parses to real coordinates', async () => {
+    const mod = await import('./data/cities.csv?raw')
+    const rows = parse(mod.default)
+    expect(rows.length).toBeGreaterThan(20000)
+    const paris = rows.find((r) => r[0] === 'Paris' && r[1] === 'FR')!
+    expect(paris[2]).toBeCloseTo(48.85, 1); expect(paris[3]).toBeCloseTo(2.35, 1)
+    for (const r of rows) { expect(r[2]).toBeGreaterThanOrEqual(-90); expect(r[2]).toBeLessThanOrEqual(90); expect(r[3]).toBeGreaterThanOrEqual(-180); expect(r[3]).toBeLessThanOrEqual(180) }
   })
 })
 

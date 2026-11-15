@@ -91,9 +91,9 @@ h3{margin:18px 0 10px;font-size:12px;font-weight:600;color:var(--mut);text-trans
 .hero .std{margin:6px 0 0;font-size:13px;opacity:.85;font-weight:500}
 .hero p{margin:6px 0 0;opacity:.8;font-size:14px}
 .hero small{position:absolute;right:16px;bottom:12px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;opacity:.8;max-width:42%;text-align:right}
-.flag{position:absolute;z-index:2;top:16px;left:20px;width:44px;height:33px;border-radius:7px;object-fit:cover;box-shadow:0 2px 10px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.25)}
+.flag{position:absolute;z-index:2;top:16px;left:20px;width:44px;height:29px;border-radius:6px;object-fit:cover;box-shadow:0 2px 10px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.25)}
 .hero{padding-top:62px}
-.flag.sm{position:static;width:22px;height:16px;border-radius:4px;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.flag.sm{position:static;width:22px;height:15px;border-radius:3px;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
 .tile .flag.sm{position:absolute;top:10px;left:10px}
 .lmchip .flag.sm{box-shadow:none}
 .lmchip{display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 8px;border-radius:999px;background:var(--field);font-size:13px;color:var(--mut)}

@@ -11,10 +11,11 @@ function open(html: string): HTMLElement {
   w.id = 'dlg'
   w.innerHTML = `<div class="dlg-back"></div><form class="glass dlg-card" role="dialog" aria-modal="true">${html}</form>`
   document.body.append(w)
+  document.getElementById('app')?.setAttribute('inert', '') // Tab must not reach the map controls behind the backdrop
   box = w
   return w
 }
-const close = () => { box?.remove(); box = null }
+const close = () => { box?.remove(); box = null; document.getElementById('app')?.removeAttribute('inert') }
 
 function wire(w: HTMLElement, done: (ok: boolean) => void, submit: () => void) {
   w.querySelector<HTMLElement>('.dlg-back')!.onclick = () => done(false)

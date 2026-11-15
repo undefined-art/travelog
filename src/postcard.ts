@@ -29,7 +29,7 @@ async function art(x: Ctx, photo: string | undefined, flagSrc: string | undefine
   if (!flagSrc) return
   try {
     const f = await img(flagSrc)
-    const w = Math.min(rw * 0.5, rh * 0.5 * (4 / 3)), h = w * 0.75
+    const w = Math.min(rw * 0.5, rh * 0.5 * 1.5), h = w / 1.5
     x.save(); x.beginPath(); x.roundRect(rx + (rw - w) / 2, ry + (rh - h) / 2, w, h, w * 0.04); x.clip()
     x.drawImage(f, rx + (rw - w) / 2, ry + (rh - h) / 2, w, h); x.restore()
   } catch { /* no flag file: the gradient alone is fine */ }

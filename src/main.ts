@@ -1,6 +1,7 @@
 import type * as ML from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import './fonts.css'
+import './map.css'
 import './style.css'
 import * as vault from './store'
 import { load as loadCities, norm, regionName, search, type City } from './cities'
@@ -18,7 +19,7 @@ import { onThisDay, report, tripLines, WORLD_COUNTRIES } from './stats'
 import { DARK, LIGHT, type Pal } from './theme'
 import type { Visit } from './types'
 import { wikiPhoto } from './wiki'
-import { countryGeo, flagUrl, fullWorld, META, worldUrl, type Meta } from './world'
+import { flagUrl, fullWorld, META, visitedPieces, worldUrl, type Meta } from './world'
 
 // The map library is a big separate chunk: the lock screen paints without it, and it downloads while you type the passphrase.
 let maplibregl!: typeof ML
@@ -87,7 +88,6 @@ function applyPalette() {
 // ---------- lock ----------
 async function boot() {
   mapLib().catch(() => {}) // start fetching the map chunk now
-  import('maplibre-gl/dist/maplibre-gl.css').catch(() => {})
   const fresh = !(await vault.exists())
   app.innerHTML = `<form class="lock"><h1>Travelog</h1><p>${t(fresh ? 'pass_new' : 'pass_enter')}</p>
     <input type="password" id="pw" placeholder="${t('passphrase')}" autocomplete="${fresh ? 'new-password' : 'current-password'}" minlength="${fresh ? 8 : 1}" required autofocus>
@@ -134,7 +134,6 @@ async function start() {
   renderHud() // show the count at once; the map data below takes a moment
   maplibregl = await mapLib()
   maplibregl.setWorkerUrl(workerUrl)
-  await import('maplibre-gl/dist/maplibre-gl.css')
   prepareCountries()
   const nul: any = ['==', ['get', 'name'], '']
   // Offline vector basemap from bundled data: zero tile requests, nothing leaks.
@@ -292,8 +291,8 @@ function refresh() {
   syncLabels()
   fog.setPlaces(visits.map((v) => [v.lng, v.lat]))
   const my = ++fogTok // only the visited countries' outlines are fetched, and only a still-current answer is used
-  Promise.all([...new Set(visits.map((v) => v.country))].flatMap((n) => (byName.has(n) ? [countryGeo(byName.get(n)!.meta.i)] : [])))
-    .then((g) => { if (my === fogTok) fog.setVisited(g.flat()) }).catch(() => {})
+  visitedPieces([...new Set(visits.map((v) => v.country))].filter((n) => byName.has(n)))
+    .then((p) => { if (my === fogTok) fog.setVisited(p) }).catch(() => {})
   renderHud()
   const o = onThisDay(visits)[0]
   $('#otd').hidden = !o
@@ -553,7 +552,7 @@ const lift = (c?: [number, number], zoom?: number) => map.easeTo({ ...(c && { ce
 /** Flag of a country by its map name (an SVG that ships with the app: works offline, same look on every platform). */
 const flagOf = (country: string) => byName.get(country)?.meta.iso ?? null
 const flag = (iso: string | null, cls = 'flag') => (iso ? `<img class="${cls}" src="${esc(flagUrl(iso))}" alt="" loading="lazy">` : '')
-const lmChip = (c: string) => { const l = landmark(c); return `<span class="lmchip">${flag(flagOf(c), 'flag sm')}${esc(l.name || c)}</span>` }
+const countryChip = (c: string) => `<span class="lmchip">${flag(flagOf(c), 'flag sm')}${esc(c)}</span>`
 interface HeroOpts { title: string; sub: string; q: string; cap?: boolean; std?: string; lang?: string; family?: string; spaced?: boolean }
 /** Card header: the country's own gradient, its flag, and (when allowed) a real photo fading in. */
 const hero = (c: string, o: HeroOpts) => {
@@ -644,7 +643,7 @@ function place(v: Visit) {
   setSel(null)
   const sub = [v.country, v.date, v.trip].filter(Boolean).join(' · ')
   const s = sheet(`${v.photos.length ? `<div class="tiles photos">${v.photos.map((p) => `<img data-p="${esc(p)}" alt="">`).join('')}</div><h2>${esc(v.city)}</h2><p class="sub">${esc(sub)}</p>` : hero(v.country, { title: v.city, sub, q: `${v.city} ${v.country}`, cap: false })}
-    ${v.photos.length ? lmChip(v.country) : ''}${v.note ? `<p class="note">${esc(v.note)}</p>` : ''}
+    ${v.photos.length && v.country ? countryChip(v.country) : ''}${v.note ? `<p class="note">${esc(v.note)}</p>` : ''}
     <h3>${t('postcard')}</h3><div class="row seg">${(['classic', 'polaroid', 'stamp'] as PostcardStyle[]).map((k) => `<button class="ghost" data-s="${k}">${ic('card', 16)}${t('s_' + k)}</button>`).join('')}</div>
     <div class="row sp"><i></i><button class="ghost" id="ed">${t('edit')}</button></div>`, v.city)
   hydrate(s)
@@ -751,7 +750,7 @@ function renderMenu() {
 }
 
 async function doExport() {
-  const pass = await askPass({ title: t('p_export'), again: true })
+  const pass = await askPass({ title: t('p_export'), again: true, min: 8 }) // a backup leaves the device: it needs a real passphrase too
   if (!pass) return
   try {
     const text = await vault.exportEnc(visits, pass)

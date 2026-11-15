@@ -123,6 +123,7 @@ export async function checkExport(text: string, pass: string): Promise<number> {
 /** Merges a backup in. A place that already exists is only replaced by a newer copy. Returns the resulting places. */
 export async function importEnc(text: string, pass: string): Promise<Visit[]> {
   const { o, k, visits } = await openExport(text, pass)
+  for (const p of o.photos) await open(k, p) // a damaged photo block must fail the import before anything is written
   const out: Visit[] = [], applied = new Set<string>()
   for (const v of visits) {
     const cur = await visitById(v.id)

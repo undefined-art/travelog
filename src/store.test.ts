@@ -82,6 +82,20 @@ describe('backup file', () => {
   })
 })
 
+describe('damaged backup', () => {
+  it('a damaged photo block fails the whole import before anything is written', async () => {
+    const pid = await vault.savePhoto('data:image/jpeg;base64,ZZZZ')
+    const text = await vault.exportEnc([v({ id: 'fresh-1', photos: [pid] })], 'export-pass')
+    const o = JSON.parse(text)
+    o.photos[0].ct = o.photos[0].ct.slice(0, -8) + 'AAAAAAAA' // tamper with the photo
+    const before = (await vault.unlock('fourth-pass-000')).visits.length
+    await expect(vault.importEnc(JSON.stringify(o), 'export-pass')).rejects.toThrow()
+    const after = (await vault.unlock('fourth-pass-000')).visits
+    expect(after).toHaveLength(before)
+    expect(after.find((x) => x.id === 'fresh-1')).toBeUndefined()
+  })
+})
+
 describe('photo cleanup', () => {
   it('removePhotos deletes blobs', async () => {
     const id = await vault.savePhoto('data:x')

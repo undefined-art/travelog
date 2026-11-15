@@ -2,7 +2,45 @@ import type { Feature, Polygon, MultiPolygon } from 'geojson'
 
 type Country = Feature<Polygon | MultiPolygon, { name: string }>
 
-/** Rings that hop across the antimeridian (Russia, Fiji in world-atlas) get continuous longitudes,
+/** Antarctica arrives as "a zero-height ring along the pole, with the coast as a hole in it". That is right on a globe but wrong on a
+ *  flat map: the coast closes with a straight line across the whole world and a slab fills the rest. Rebuild it as one flat polygon:
+ *  the coast from the antimeridian to the antimeridian, then down to the pole and back along it. */
+function fixPoleCap(rings: number[][][]): number[][][] {
+  const [cap, coast] = rings
+  if (rings.length !== 2 || !cap.every((p) => p[1] === cap[0][1])) return rings
+  const path = coast.slice(0, -1) // the last point only repeats the first
+  const a = path[0], b = path[path.length - 1], pole = -89.999
+  return [[[-180, pole], ...(a[0] > -180 ? [[-180, a[1]]] : []), ...path, ...(b[0] < 180 ? [[180, b[1]]] : []), [180, pole], [-180, pole]]]
+}
+
+/** Cuts a (closed) ring along the vertical line x = `line`, keeping the side `keep`. One Sutherland-Hodgman pass. */
+function clipRing(r: number[][], line: number, keep: 'lt' | 'gt'): number[][] {
+  const inside = (p: number[]) => (keep === 'lt' ? p[0] <= line : p[0] >= line)
+  const out: number[][] = []
+  for (let i = 0; i < r.length - 1; i++) {
+    const a = r[i], b = r[i + 1]
+    if (inside(a)) out.push(a)
+    if (inside(a) !== inside(b)) out.push([line, a[1] + ((line - a[0]) / (b[0] - a[0])) * (b[1] - a[1])])
+  }
+  if (out.length) out.push(out[0])
+  return out.length >= 4 ? out : []
+}
+
+/** The map has no copies of the world, so a shape that continues past +-180 (Chukotka, east Fiji) would be cut off at the date line
+ *  and could never be panned into view. Split it there and put the far part on the other edge, as on any flat world map. */
+function splitDateline(poly: number[][][]): number[][][][] {
+  const xs = poly[0].map((p) => p[0])
+  const lo = Math.min(...xs), hi = Math.max(...xs)
+  if (hi <= 180 && lo >= -180) return [poly]
+  const part = (line: number, keep: 'lt' | 'gt', shift: number) => {
+    const rings = poly.map((r) => clipRing(r, line, keep).map((p) => [p[0] + shift, p[1]])).filter((r) => r.length)
+    return rings.length && poly[0] && clipRing(poly[0], line, keep).length ? [rings] : []
+  }
+  if (hi > 180) return [...part(180, 'lt', 0), ...part(180, 'gt', -360)]
+  return [...part(-180, 'gt', 0), ...part(-180, 'lt', 360)]
+}
+
+/** Fixes what a flat map cannot take as it comes: the pole cap (Antarctica), rings that hop across the antimeridian (Russia, Fiji in world-atlas, which get continuous longitudes) and shapes that then run past +-180,
  *  otherwise they render as a full-width band. Rings that don't close after unwrapping (Antarctica) stay as is. */
 export function unwrap(feats: Country[]): Country[] {
   const fix = (r: number[][]) => {
@@ -15,8 +53,8 @@ export function unwrap(feats: Country[]): Country[] {
   }
   for (const f of feats) {
     const g = f.geometry
-    if (g.type === 'Polygon') g.coordinates = g.coordinates.map(fix)
-    else g.coordinates = g.coordinates.map((poly) => poly.map(fix))
+    const polys = (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).flatMap((poly) => splitDateline(fixPoleCap(poly).map(fix)))
+    f.geometry = polys.length === 1 ? { type: 'Polygon', coordinates: polys[0] } : { type: 'MultiPolygon', coordinates: polys }
   }
   return feats
 }
@@ -50,6 +88,33 @@ export function bounds(f: Country): Box {
     out[1][0] = Math.max(out[1][0], b[1][0]); out[1][1] = Math.max(out[1][1], b[1][1])
   }
   return out
+}
+
+/** Douglas-Peucker: drops points that deviate less than `tol` degrees from the line. Rings stay closed. */
+export function simplify(r: number[][], tol: number): number[][] {
+  if (r.length < 8) return r
+  const keep = new Uint8Array(r.length)
+  keep[0] = keep[r.length - 1] = 1
+  const last = r.length - 1
+  const stack: [number, number][] = []
+  if (r[0][0] === r[last][0] && r[0][1] === r[last][1]) { // closed ring: the first segment would have zero length, so split at the farthest vertex
+    let far = 1, fd = 0
+    for (let i = 1; i < last; i++) { const d = Math.hypot(r[i][0] - r[0][0], r[i][1] - r[0][1]); if (d > fd) { fd = d; far = i } }
+    keep[far] = 1; stack.push([0, far], [far, last])
+  } else stack.push([0, last])
+  while (stack.length) {
+    const [a, b] = stack.pop()!
+    let max = 0, at = -1
+    const [x1, y1] = r[a], [x2, y2] = r[b]
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1e-9
+    for (let i = a + 1; i < b; i++) {
+      const d = Math.abs(dy * r[i][0] - dx * r[i][1] + x2 * y1 - y2 * x1) / len
+      if (d > max) { max = d; at = i }
+    }
+    if (max > tol && at > 0) { keep[at] = 1; stack.push([a, at], [at, b]) }
+  }
+  const out = r.filter((_, i) => keep[i])
+  return out.length >= 4 ? out : r
 }
 
 export function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
