@@ -720,10 +720,30 @@ function slider(el: HTMLElement, o: { full?: boolean; auto?: boolean; on?: (i: n
     const i = Math.max(0, Math.min(n - 1, Math.round(sl.scrollLeft / (sl.clientWidth || 1))))
     if (ct) ct.textContent = `${i + 1}/${n}`
     dots.forEach((d, k) => d.classList.toggle('on', k === i))
+    el.querySelector<HTMLButtonElement>('.prev')?.toggleAttribute('disabled', i === 0)
+    el.querySelector<HTMLButtonElement>('.next')?.toggleAttribute('disabled', i === n - 1)
     if (o.auto) sl.style.height = (sl.children[i] as HTMLElement).offsetHeight + 'px'
     o.on?.(i)
   }
   sl.addEventListener('scroll', sync, { passive: true })
+  // mouse users: arrow buttons and drag (a mouse cannot swipe, and a vertical wheel does not scroll sideways)
+  const go = (d: number) => sl.scrollTo({ left: (Math.round(sl.scrollLeft / sl.clientWidth) + d) * sl.clientWidth, behavior: calm ? 'auto' : 'smooth' })
+  if (n > 1) {
+    el.insertAdjacentHTML('beforeend', `<button type="button" class="nav prev" aria-label="←">${ic('chev', 18)}</button><button type="button" class="nav next" aria-label="→">${ic('chev', 18)}</button>`)
+    el.querySelector<HTMLElement>('.prev')!.onclick = () => go(-1)
+    el.querySelector<HTMLElement>('.next')!.onclick = () => go(1)
+  }
+  dots.forEach((d, k) => ((d as HTMLElement).onclick = () => sl.scrollTo({ left: k * sl.clientWidth, behavior: calm ? 'auto' : 'smooth' })))
+  let x0 = 0, s0 = 0, drag = false, moved = false
+  sl.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) { x0 = e.clientX; s0 = sl.scrollLeft; drag = true; moved = false } })
+  sl.addEventListener('pointermove', (e) => {
+    if (!drag) return
+    if (!moved && Math.abs(e.clientX - x0) > 5) { moved = true; sl.classList.add('drag'); sl.setPointerCapture(e.pointerId) }
+    if (moved) sl.scrollLeft = s0 - (e.clientX - x0)
+  })
+  const end = () => { if (!drag) return; drag = false; if (moved) { sl.classList.remove('drag'); go(0) } }
+  sl.addEventListener('pointerup', end); sl.addEventListener('pointercancel', end)
+  sl.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false } }, true) // a drag must not open the tile it ended on
   sl.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') sl.scrollBy({ left: (e.key === 'ArrowRight' ? 1 : -1) * sl.clientWidth, behavior: calm ? 'auto' : 'smooth' }) })
   sync()
   return () => io?.disconnect()
