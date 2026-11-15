@@ -1,0 +1,757 @@
+import type * as ML from 'maplibre-gl'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import './fonts.css'
+import './style.css'
+import * as vault from './store'
+import { load as loadCities, norm, regionName, search, type City } from './cities'
+import { autocomplete, esc, rank } from './dom'
+import { hideDetail, recolor, showDetail } from './detail'
+import { createFog } from './fog'
+import { ic } from './icons'
+import { t, tn } from './i18n'
+import { gradient, landmark, landmarkIcon } from './landmarks'
+import { countryName, type CName } from './names'
+import { postcard, statsCard, type PostcardStyle } from './postcard'
+import { saveFile } from './share'
+import { onThisDay, report, WORLD_COUNTRIES } from './stats'
+import { DARK, LIGHT, type Pal } from './theme'
+import type { Visit } from './types'
+import { wikiPhoto } from './wiki'
+import { countryGeo, fullWorld, META, worldUrl, type Meta } from './world'
+
+// The map library is a big separate chunk: the lock screen paints without it, and it downloads while you type the passphrase.
+let maplibregl!: typeof ML
+const mapLib = () => import('maplibre-gl')
+const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!
+const app = $('#app')
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+const ui = navigator.language
+const uiLang = ui.slice(0, 2)
+document.documentElement.lang = ui
+const ls = {
+  get: (k: string) => { try { return localStorage.getItem(k) } catch { return null } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* private mode: convenience only */ } },
+}
+
+// tappable things on the detailed map: landmarks and towns/cities
+const TAP = ['om-sight', 'om-sight-name', 'om-place-city', 'om-place-town', 'om-place-village']
+
+// visited-country glow: stronger with more places, fading out as the detailed map takes over
+const VIS: any = ['interpolate', ['linear'], ['coalesce', ['feature-state', 'n'], 0], 0, 0, 1, 0.55, 6, 0.95]
+
+let visits: Visit[] = []
+let map: ML.Map
+let fog: ReturnType<typeof createFog>
+let year: string | null = null
+let cleanup: (() => void) | null = null
+let opener: Element | null = null
+let counts: Record<string, number> = {}
+let fogTok = 0
+let ready = false // the map style (its world file is a download) has finished loading: style changes before that throw
+let selected: string | null = null
+
+// ---------- theme (dark / light, switchable at runtime) ----------
+let theme: 'dark' | 'light' = ls.get('theme') === 'light' || (ls.get('theme') !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark'
+let pal: Pal = theme === 'light' ? LIGHT : DARK
+function paintTheme() {
+  document.documentElement.dataset.theme = theme
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', pal.bg)
+}
+paintTheme()
+
+function setTheme(next: 'dark' | 'light') {
+  theme = next; pal = next === 'light' ? LIGHT : DARK
+  ls.set('theme', next); paintTheme()
+  if (ready) applyPalette()
+  syncToggles()
+}
+
+/** Pushes the current palette into every themed layer, the fog and the detail map. Also runs once when the map has loaded. */
+function applyPalette() {
+  const p = (id: string, k: string, v: any) => map.setPaintProperty(id, k as any, v)
+  p('bg', 'background-color', pal.bg); p('land', 'fill-color', pal.land); p('seen', 'fill-color', pal.acc); p('line', 'line-color', pal.bg)
+  p('routes', 'line-color', pal.routes); p('pins-halo', 'circle-color', pal.acc); p('pins', 'circle-stroke-color', pal.acc)
+  for (const id of clusterImgs) map.removeImage(id) // redrawn on demand with the new palette
+  clusterImgs.clear()
+  for (const id of ['sel-fill', 'sel-glow', 'sel-line']) p(id, id === 'sel-fill' ? 'fill-color' : 'line-color', pal.acc)
+  fog.setColors({ veil: pal.fog, grain: pal.mist, rim: pal.acc })
+  recolor(map, pal, uiLang, online())
+}
+
+// ---------- lock ----------
+async function boot() {
+  mapLib().catch(() => {}) // start fetching the map chunk now
+  import('maplibre-gl/dist/maplibre-gl.css').catch(() => {})
+  const fresh = !(await vault.exists())
+  app.innerHTML = `<form class="lock"><h1>Travelog</h1><p>${t(fresh ? 'pass_new' : 'pass_enter')}</p>
+    <input type="password" id="pw" placeholder="${t('passphrase')}" autocomplete="${fresh ? 'new-password' : 'current-password'}" minlength="${fresh ? 8 : 1}" required autofocus>
+    <button class="pri wide">${t(fresh ? 'create' : 'unlock')}</button><p class="err" id="err" role="alert"></p></form>`
+  $<HTMLFormElement>('.lock').onsubmit = async (e) => {
+    e.preventDefault()
+    const pw = $<HTMLInputElement>('#pw').value
+    $('#err').textContent = t('unlocking')
+    let skipped = 0
+    try {
+      if (fresh) await vault.create(pw)
+      else { const r = await vault.unlock(pw); visits = r.visits; skipped = r.skipped }
+    } catch (x) { $('#err').textContent = (x as Error).message === 'Wrong passphrase' ? t('wrong') : (x as Error).message; return }
+    navigator.storage?.persist?.() // ask the browser not to evict the vault under storage pressure
+    await startSafe()
+    if (skipped) alert(t('a_skipped', { n: skipped }))
+  }
+}
+
+/** The map code is a separate download; if it fails (weak connection) the user gets a retry, not a half-empty screen. */
+async function startSafe() {
+  try { await start() } catch {
+    app.innerHTML = `<div class="lock"><h1>Travelog</h1><p class="err" role="alert">${t('a_mapfail')}</p><button class="pri wide" id="rt">${t('retry')}</button></div>`
+    $('#rt').onclick = startSafe
+  }
+}
+
+// ---------- map shell ----------
+async function start() {
+  app.innerHTML = `<div id="map"></div>
+    <div class="stack"><button id="stat" class="glass hud"></button><button id="otd" class="glass chip" hidden></button></div>
+    <div class="rail"><button id="menu" class="glass fab" aria-label="${t('menu')}" aria-haspopup="true">${ic('dots', 22)}</button>
+      <div class="glass tog">
+        <button id="tg-fog" title="${t('t_dim')}" aria-label="${t('t_dim')}">${ic('fog')}</button>
+        <button id="tg-online" title="${t('t_online')}" aria-label="${t('t_online')}">${ic('layers')}</button>
+        <button id="tg-theme" title="${t('t_theme')}" aria-label="${t('t_theme')}"></button>
+      </div></div>
+    <div id="pop" class="glass" hidden></div><input type="file" id="imf" accept=".travelog,.json" hidden>
+    <button id="add" class="glass" aria-label="${t('add')}"><span class="plus">${ic('plus', 22)}</span><span class="lab">${t('add')}</span></button>
+    <div id="load" class="glass" hidden><i class="spin"></i>${t('loading')}</div>
+    <div id="hov" hidden></div><div id="ask" class="glass" role="alertdialog" hidden></div>
+    <div id="sheet" class="glass" role="dialog" tabindex="-1" inert></div>`
+
+  renderHud() // show the count at once; the map data below takes a moment
+  maplibregl = await mapLib()
+  maplibregl.setWorkerUrl(workerUrl)
+  await import('maplibre-gl/dist/maplibre-gl.css')
+  prepareCountries()
+  const nul: any = ['==', ['get', 'name'], '']
+  // Offline vector basemap from bundled data: zero tile requests, nothing leaks.
+  map = new maplibregl.Map({
+    container: 'map', attributionControl: false, dragRotate: false, center: [12, 28], zoom: 1.5, minZoom: 1,
+    renderWorldCopies: false, fadeDuration: 250,
+    style: {
+      version: 8,
+      sources: {
+        c: { type: 'geojson', data: worldUrl(), promoteId: 'name' }, // a URL: the worker downloads and parses it, the main thread never holds a copy
+        v: { type: 'geojson', data: pins(), cluster: true, clusterRadius: 38, clusterMaxZoom: 6 },
+        r: { type: 'geojson', data: routes() },
+      },
+      layers: [
+        { id: 'bg', type: 'background', paint: { 'background-color': pal.bg } },
+        { id: 'land', type: 'fill', source: 'c', paint: { 'fill-color': pal.land } },
+        { id: 'seen', type: 'fill', source: 'c', paint: { 'fill-color': pal.acc, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, VIS, 7, ['*', VIS, 0.12]] } },
+        { id: 'line', type: 'line', source: 'c', paint: { 'line-color': pal.bg, 'line-width': 0.6 } },
+        { id: 'sel-fill', type: 'fill', source: 'c', filter: nul, paint: { 'fill-color': pal.acc, 'fill-opacity': 0.2 } },
+        { id: 'sel-glow', type: 'line', source: 'c', filter: nul, paint: { 'line-color': pal.acc, 'line-width': 9, 'line-blur': 7, 'line-opacity': 0.55 } },
+        { id: 'sel-line', type: 'line', source: 'c', filter: nul, paint: { 'line-color': pal.acc, 'line-width': 2.2 } },
+        { id: 'routes', type: 'line', source: 'r', paint: { 'line-color': pal.routes, 'line-width': 1.6, 'line-opacity': 0.85, 'line-dasharray': [2, 2] } },
+        { id: 'clusters', type: 'symbol', source: 'v', filter: ['has', 'point_count'], layout: { 'icon-image': ['concat', 'cl-', ['to-string', ['get', 'point_count']]], 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
+        { id: 'pins-halo', type: 'circle', source: 'v', filter: ['!', ['has', 'point_count']], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 9, 8, 14, 14, 18], 'circle-color': pal.acc, 'circle-opacity': 0.3, 'circle-blur': 0.6 } },
+        { id: 'pins', type: 'circle', source: 'v', filter: ['!', ['has', 'point_count']], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 4.5, 8, 6.5, 14, 9], 'circle-color': '#fff', 'circle-stroke-color': pal.acc, 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 1, 2.5, 14, 4] } },
+      ],
+    },
+  })
+  map.touchZoomRotate.disableRotation()
+  // cluster badges are drawn on demand as images (count inside), so no map fonts / network are needed
+  map.on('styleimagemissing', (e) => {
+    if (!e.id.startsWith('cl-')) return
+    map.addImage(e.id, clusterImage(Number(e.id.slice(3))), { pixelRatio: 2 })
+    clusterImgs.add(e.id)
+  })
+  fog = createFog(map, app, { veil: pal.fog, grain: pal.mist, rim: pal.acc }, revealLabels)
+  fog.setOn(fogOn())
+  let lfLast = 0
+  const lf = () => { // label size in 0.5px steps: no per-frame text reflow while zooming
+    const v = Math.round(Math.min(15, 8 + map.getZoom() * 1.7) * 2) / 2
+    if (v !== lfLast) { lfLast = v; app.style.setProperty('--lf', `${v}px`) }
+  }
+  map.on('zoom', lf); lf()
+
+  // while the map moves, glass panels drop their blur: backdrop blur over a live WebGL canvas is the usual 60 fps killer
+  // the state is held until the map has been calm for a moment, so a stream of wheel ticks doesn't toggle it back and forth (that was the flicker)
+  let calmT = 0, labT = 0
+  map.on('movestart', () => { clearTimeout(calmT); if (!app.classList.contains('moving')) app.classList.add('moving') })
+  map.on('moveend', () => {
+    clearTimeout(calmT); calmT = window.setTimeout(() => app.classList.remove('moving'), 280)
+    clearTimeout(labT); labT = window.setTimeout(syncLabels, 140)
+  })
+
+  // taps vs drags: a press that moved, or lasted long, is a pan, never a selection
+  let down = { x: 0, y: 0, t: 0 }
+  map.getCanvas().addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, t: performance.now() }), { passive: true })
+  map.on('click', (e) => {
+    const o = e.originalEvent as MouseEvent
+    if (Math.hypot(o.clientX - down.x, o.clientY - down.y) > 8 || performance.now() - down.t > 450) return
+    const cl = map.queryRenderedFeatures(e.point, { layers: ['clusters'] })[0]
+    if (cl) {
+      const src = map.getSource('v') as ML.GeoJSONSource
+      return void src.getClusterExpansionZoom(cl.properties!.cluster_id).then((zoom) => map.easeTo({ center: (cl.geometry as any).coordinates, zoom: zoom + 0.5, duration: calm ? 0 : 500 }))
+    }
+    const pin = map.queryRenderedFeatures(e.point, { layers: ['pins'] })[0]
+    const v = pin && visits.find((x) => x.id === pin.properties!.id)
+    if (v) return place(v)
+    const spotF = map.queryRenderedFeatures([[e.point.x - 16, e.point.y - 16], [e.point.x + 16, e.point.y + 16]], { layers: TAP.filter((id) => map.getLayer(id)) }).filter((f) => f.properties?.name)
+      .map((f) => ({ f, d: Math.hypot(map.project((f.geometry as GeoJSON.Point).coordinates as [number, number]).x - e.point.x, map.project((f.geometry as GeoJSON.Point).coordinates as [number, number]).y - e.point.y) }))
+      .sort((a, b) => a.d - b.d)[0]?.f // the one nearest the finger, not just the first hit
+    if (spotF) return spot(spotF)
+    hide() // empty land or sea: only dismisses; countries open from their name label
+  })
+  for (const id of TAP) { // pointer cursor over things you can tap
+    map.on('mouseenter', id, () => (map.getCanvas().style.cursor = 'pointer'))
+    map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''))
+  }
+  let idleT = 0
+  map.on('idle', () => { clearTimeout(idleT); idleT = window.setTimeout(syncLabels, 100) }) // clusters settle after data changes
+  map.on('load', () => { ready = true; applyPalette(); setSel(selected); refresh(); ensureDetail() })
+  map.on('zoomend', () => { if (map.getZoom() >= 4 && ls.get('online') === null) askOnline(); ensureDetail() })
+
+  // chunked detail loading is MapLibre's tile streaming; this just tells the user while tiles are still arriving
+  let loadT = 0
+  map.on('dataloading', (e: any) => { if (e.sourceId === 'om' && !loadT) loadT = window.setTimeout(() => { $('#load').hidden = false }, 350) })
+  map.on('idle', () => { clearTimeout(loadT); loadT = 0; $('#load').hidden = true })
+
+  // desktop: name of the country under the cursor (never while panning)
+  let hovRaf = 0
+  addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || hovRaf) return
+    hovRaf = requestAnimationFrame(() => {
+      hovRaf = 0
+      const h = $('#hov'), r = map.getContainer().getBoundingClientRect()
+      const over = (e.target as Element).closest?.('.glass,.fab,.lbl')
+      const f = over || map.isMoving() ? undefined : map.queryRenderedFeatures([e.clientX - r.left, e.clientY - r.top], { layers: ['land'] })[0]
+      h.hidden = !f
+      if (f) { h.textContent = byName.get(String(f.properties!.name))?.nm.native ?? String(f.properties!.name); h.style.transform = `translate(${e.clientX + 16}px,${e.clientY + 16}px)` }
+    })
+  }, { passive: true })
+
+  $('#stat').onclick = statsView
+  $('#add').onclick = () => edit(blank(map.getCenter()), true)
+  $('#menu').onclick = () => { renderMenu(); $('#pop').hidden = !$('#pop').hidden }
+  $('#tg-fog').onclick = () => { const on = ls.get('fog') === '0'; ls.set('fog', on ? '1' : '0'); fog.setOn(on); syncLabels(); syncToggles() }
+  $('#tg-online').onclick = toggleOnline
+  $('#tg-theme').onclick = () => setTheme(theme === 'dark' ? 'light' : 'dark')
+  document.addEventListener('click', (e) => { if (!(e.target as Element).closest('#pop,#menu')) $('#pop').hidden = true })
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide() })
+  $<HTMLInputElement>('#imf').onchange = doImport
+  // lock again after 5 minutes in the background: the key lives only in memory, a reload drops it
+  let hiddenAt = 0
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hiddenAt = Date.now()
+    else if (hiddenAt && Date.now() - hiddenAt > 5 * 60_000) location.reload()
+  })
+  // fetch the city list once while there may be a network, so city search also works offline later
+  if ('requestIdleCallback' in window) requestIdleCallback(() => void loadCities().catch(() => {})); else setTimeout(() => void loadCities().catch(() => {}), 2000)
+  syncToggles()
+}
+
+const today = () => new Date().toLocaleDateString('sv') // local YYYY-MM-DD (toISOString is UTC: a day off in the evening or morning)
+const blank = (p: { lng: number; lat: number }, c = ''): Visit => ({ id: crypto.randomUUID(), lat: p.lat, lng: p.lng, country: c, city: '', date: today(), note: '', trip: '', photos: [] })
+const shown = () => (year ? visits.filter((v) => v.date.startsWith(year!)) : visits)
+const byDate = (a: Visit, b: Visit) => a.date.localeCompare(b.date)
+
+const pins = () => ({
+  type: 'FeatureCollection' as const,
+  features: shown().map((v) => ({ type: 'Feature' as const, properties: { id: v.id }, geometry: { type: 'Point' as const, coordinates: [v.lng, v.lat] } })),
+})
+/** Places that share a trip are joined in date order. */
+const routes = () => {
+  const g: Record<string, Visit[]> = {}
+  for (const v of shown()) if (v.trip) (g[v.trip] ??= []).push(v)
+  return {
+    type: 'FeatureCollection' as const,
+    features: Object.values(g).filter((a) => a.length > 1).map((a) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: a.sort(byDate).map((v) => [v.lng, v.lat]) } })),
+  }
+}
+
+function refresh() {
+  if (!ready) return // style still loading; the load event refreshes
+  ;(map.getSource('v') as ML.GeoJSONSource).setData(pins() as any)
+  ;(map.getSource('r') as ML.GeoJSONSource).setData(routes() as any)
+  map.removeFeatureState({ source: 'c' })
+  counts = {}
+  for (const v of shown()) if (v.country) counts[v.country] = (counts[v.country] ?? 0) + 1
+  for (const [id, c] of Object.entries(counts)) map.setFeatureState({ source: 'c', id }, { n: c })
+  syncLabels()
+  fog.setPlaces(visits.map((v) => [v.lng, v.lat]))
+  const my = ++fogTok // only the visited countries' outlines are fetched, and only a still-current answer is used
+  Promise.all([...new Set(visits.map((v) => v.country))].flatMap((n) => (byName.has(n) ? [countryGeo(byName.get(n)!.meta.i)] : [])))
+    .then((g) => { if (my === fogTok) fog.setVisited(g.flat()) }).catch(() => {})
+  renderHud()
+  const o = onThisDay(visits)[0]
+  $('#otd').hidden = !o
+  if (o) { $('#otd').textContent = `${t('otd')} · ${o.city}, ${o.date.slice(0, 4)}`; $('#otd').onclick = () => place(o) }
+  const due = visits.length > 0 && Date.now() - Number(ls.get('lastExport') ?? 0) > 30 * 864e5
+  const mb = $('#menu')
+  mb.classList.toggle('needs-backup', due) // the middle dot of the menu icon turns amber
+  mb.setAttribute('aria-label', due ? `${t('menu')}: ${t('due')}` : t('menu'))
+}
+
+function renderHud() {
+  const r = report(visits)
+  const C = 2 * Math.PI * 21
+  const off = C * (1 - Math.max(r.pct / 100, r.countries ? 0.05 : 0))
+  $('#stat').setAttribute('aria-label', `${t('stats')}: ${r.countries} ${tn('country', r.countries)}`)
+  $('#stat').innerHTML = `<span class="ring"><svg viewBox="0 0 52 52" aria-hidden="true"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--acc2)"/><stop offset="1" style="stop-color:var(--acc)"/></linearGradient></defs>
+    <circle class="trk" cx="26" cy="26" r="21"/><circle class="prg" cx="26" cy="26" r="21" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 26 26)"/></svg>${ic('globe', 18)}</span>
+    <span class="ht"><span class="hn"><b>${r.countries}</b>${tn('country', r.countries)}</span><small>${t('hud', { p: r.pct })}</small></span>`
+}
+
+function syncToggles() {
+  const set = (id: string, on: boolean) => { const b = $(id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)) }
+  set('#tg-fog', fogOn())
+  set('#tg-online', online())
+  $('#tg-theme').innerHTML = ic(theme === 'dark' ? 'sun' : 'moon')
+  $('#tg-theme').setAttribute('aria-pressed', String(theme === 'light'))
+}
+
+// ---------- country labels: native name big, familiar name small; the label is the way into a country ----------
+interface C { name: string; meta: Meta; center: [number, number]; span: number; nm: CName }
+let countries: C[] = []
+const byName = new Map<string, C>()
+const clusterImgs = new Set<string>()
+/** Badge for a group of places: soft glow, accent disc, white rim, the count. Bigger groups get bigger badges. */
+function clusterImage(n: number) {
+  const r = 15 + Math.min(11, Math.log2(n + 1) * 3), pad = 9, size = Math.ceil((r + pad) * 2), k = 2
+  const c = document.createElement('canvas'); c.width = c.height = size * k
+  const x = c.getContext('2d')!
+  x.scale(k, k)
+  const mid = size / 2
+  const g = x.createRadialGradient(mid, mid, r * 0.6, mid, mid, r + pad)
+  g.addColorStop(0, `${pal.acc}66`); g.addColorStop(1, `${pal.acc}00`)
+  x.fillStyle = g; x.beginPath(); x.arc(mid, mid, r + pad, 0, 7); x.fill()
+  x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 6; x.shadowOffsetY = 2
+  x.fillStyle = pal.acc; x.beginPath(); x.arc(mid, mid, r, 0, 7); x.fill()
+  x.shadowColor = 'transparent'
+  x.lineWidth = 2.5; x.strokeStyle = 'rgba(255,255,255,.92)'; x.stroke()
+  x.fillStyle = pal.dark ? '#1a1100' : '#fff'
+  x.textAlign = 'center'; x.textBaseline = 'middle'
+  x.font = `800 ${n > 99 ? 13 : 16}px "Inter Variable",system-ui,sans-serif`
+  x.fillText(n > 99 ? '99+' : String(n), mid, mid + 0.5)
+  return x.getImageData(0, 0, size * k, size * k)
+}
+const fogOn = () => ls.get('fog') !== '0'
+/** Called by the fog every frame: a hidden country name fades in while the pointer's clearing is over it. */
+let revealIdle = true
+function revealLabels(x: number, y: number, r: number) {
+  if (r < 2 && revealIdle) return // nothing is revealed and nothing was: no work per frame
+  revealIdle = r < 2
+  for (const [name, e] of marks) {
+    if (!e.el.classList.contains('fogged')) { e.el.style.opacity = ''; continue }
+    const q = map.project(byName.get(name)!.center)
+    e.el.style.opacity = r < 2 ? '' : String(Math.max(0, Math.min(1, (r * 0.95 - Math.hypot(q.x - x, q.y - y)) / (r * 0.4))))
+  }
+}
+const marks = new Map<string, { m: ML.Marker; el: HTMLElement; t: number }>()
+
+const isoName = new Map<string, string>() // ISO2 -> the map's name for that country
+function prepareCountries() {
+  countries = META.map((x) => ({ name: x.n, meta: x, center: x.c, span: x.s, nm: countryName(x.id ?? undefined, x.n, ui) }))
+  countries.forEach((c) => { byName.set(c.name, c); if (c.meta.iso) isoName.set(c.meta.iso, c.name) })
+}
+
+function onTap(el: HTMLElement, fn: () => void) {
+  let d: { x: number; y: number; t: number } | null = null
+  el.addEventListener('pointerdown', (e) => (d = { x: e.clientX, y: e.clientY, t: performance.now() }), { passive: true })
+  el.addEventListener('pointerup', (e) => { if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && performance.now() - d.t < 450) fn(); d = null })
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn() } })
+}
+
+function makeLabel(c: C) {
+  const { nm } = c
+  const el = document.createElement('div')
+  el.className = 'lbl'
+  el.tabIndex = 0
+  el.setAttribute('role', 'button')
+  el.setAttribute('aria-label', nm.std)
+  const same = norm(nm.std) === norm(nm.native)
+  el.innerHTML = `<span class="nm${nm.spaced ? ' sp' : ''}"${nm.lang ? ` lang="${nm.lang}"` : ''} style="${esc(`font-family:${nm.family}`)}">${esc(nm.native)}</span>${same ? '' : `<small>${esc(nm.std)}</small>`}`
+  onTap(el, () => focusCountry(c.name))
+  return { m: new maplibregl.Marker({ element: el }).setLngLat(c.center).addTo(map), el, t: 0 }
+}
+
+/** Labels only for countries big enough on screen to read; visited ones are bright, the rest dim. */
+function syncLabels() {
+  const z = map.getZoom(), bb = map.getBounds(), pxPerDeg = (512 * 2 ** z) / 360
+  const want = new Set<string>()
+  // a label hiding under a cluster badge is just noise: skip it until the cluster splits
+  const badges = map.getLayer('clusters') ? map.queryRenderedFeatures({ layers: ['clusters'] }).map((f) => map.project((f.geometry as GeoJSON.Point).coordinates as [number, number])) : []
+  for (const c of countries) {
+    const v = !!counts[c.name]
+    if (c.span * pxPerDeg < (v ? 45 : 110) || !bb.contains(c.center)) continue
+    if (badges.length) { const q = map.project(c.center); if (badges.some((b) => Math.hypot(b.x - q.x, b.y - q.y) < 40)) continue }
+    want.add(c.name)
+    let e = marks.get(c.name)
+    if (!e) { e = makeLabel(c); marks.set(c.name, e) }
+    if (e.t) { clearTimeout(e.t); e.t = 0; e.el.classList.remove('out') } // came back before it finished fading out
+    e.el.classList.toggle('v', v); e.el.classList.toggle('dim', !v)
+    e.el.classList.toggle('fogged', fogOn() && !v) // names of unexplored countries are hidden too, until the pointer reveals them
+  }
+  for (const [k, e] of marks) {
+    if (want.has(k) || e.t) continue
+    e.el.classList.add('out') // fade out instead of popping out of existence
+    e.t = window.setTimeout(() => { e.m.remove(); marks.delete(k) }, 260)
+  }
+}
+
+function setSel(name: string | null) {
+  selected = name
+  if (!ready) return // applied on load
+  const f: any = ['==', ['get', 'name'], name ?? '']
+  for (const id of ['sel-fill', 'sel-glow', 'sel-line']) map.setFilter(id, f)
+}
+
+/** Highlight the country, fly so that all of it fits above the card, and only then slide the card in. */
+function focusCountry(name: string) {
+  const c = byName.get(name)
+  if (!c) return
+  closeSheet()
+  setSel(name)
+  let done = false
+  const open = () => { if (!done) { done = true; country(name) } }
+  map.fitBounds(c.meta.b, { padding: { top: 120, bottom: Math.round(innerHeight * 0.47), left: 28, right: 28 }, maxZoom: 6.5, duration: calm ? 0 : 1000, essential: true })
+  map.once('moveend', open)
+  setTimeout(open, calm ? 30 : 1400) // already framed: no move, no moveend
+}
+
+// ---------- photos (separate encrypted blobs, decrypted on demand) ----------
+/** Full photo: only for postcards. Lists use thumbnails. */
+const photoSrc = (id: string) => vault.getPhoto(id)
+const thumbs = new Map<string, string>()
+async function thumbSrc(id: string): Promise<string | undefined> {
+  let s = thumbs.get(id)
+  if (s) return s
+  s = await vault.getThumb(id)
+  if (!s) { // photo from before thumbnails existed (or restored from a backup): make one once
+    const full = await vault.getPhoto(id)
+    if (!full) return
+    const img = new Image(); img.src = full; await img.decode()
+    s = scaled(img, img.width, img.height, 360, 0.75)
+    void vault.saveThumb(id, s)
+  }
+  thumbs.set(id, s)
+  return s
+}
+const hydrate = (root: ParentNode) => root.querySelectorAll<HTMLImageElement>('img[data-p]').forEach(async (im) => { const s = await thumbSrc(im.dataset.p!); if (s) im.src = s })
+
+/** Landmark / city photos (only when the user allowed online access). */
+function wikiHydrate(root: ParentNode) {
+  if (!online()) return
+  root.querySelectorAll<HTMLElement>('[data-q]').forEach(async (el) => {
+    const u = await wikiPhoto(el.dataset.q!)
+    if (!u || !el.isConnected) return
+    el.style.setProperty('--ph', `url("${u.replace(/"/g, '%22')}")`); el.classList.add('ph')
+  })
+}
+
+function scaled(src: CanvasImageSource, w: number, h: number, max: number, q: number): string {
+  const k = Math.min(1, max / Math.max(w, h))
+  const c = document.createElement('canvas')
+  c.width = Math.round(w * k); c.height = Math.round(h * k)
+  c.getContext('2d')!.drawImage(src, 0, 0, c.width, c.height)
+  return c.toDataURL('image/jpeg', q) // re-encode drops EXIF (GPS etc.)
+}
+
+/** A photo becomes a 1280 px copy to keep and a 360 px thumbnail for lists. */
+async function shrink(f: File): Promise<{ full: string; thumb: string } | null> {
+  try {
+    const b = await createImageBitmap(f)
+    const r = { full: scaled(b, b.width, b.height, 1280, 0.8), thumb: scaled(b, b.width, b.height, 360, 0.75) }
+    b.close()
+    return r
+  } catch { alert(t('a_photo')); return null }
+}
+
+// ---------- sheet ----------
+function sheet(html: string, label = ''): HTMLElement {
+  runCleanup()
+  const s = $('#sheet')
+  if (!s.classList.contains('open')) opener = document.activeElement
+  s.innerHTML = `<button class="close" aria-label="${t('close')}">${ic('x', 16)}</button>${html}`
+  s.setAttribute('aria-label', label)
+  s.querySelector<HTMLElement>('.close')!.onclick = hide
+  s.removeAttribute('inert'); s.classList.add('open'); app.classList.add('sheet-open')
+  s.scrollTop = 0
+  s.focus({ preventScroll: true })
+  return s
+}
+function runCleanup() { cleanup?.(); cleanup = null }
+function closeSheet() {
+  runCleanup()
+  const s = $('#sheet')
+  if (!s.classList.contains('open')) return
+  s.classList.remove('open'); s.setAttribute('inert', ''); app.classList.remove('sheet-open')
+  if (opener instanceof HTMLElement && document.contains(opener)) opener.focus({ preventScroll: true })
+  opener = null
+}
+function hide() {
+  closeSheet()
+  setSel(null)
+  map.easeTo({ padding: { bottom: 0 }, duration: calm ? 0 : 300 })
+  if (year) { year = null; refresh() }
+}
+const lift = (c?: [number, number], zoom?: number) => map.easeTo({ ...(c && { center: c }), ...(zoom && { zoom: Math.max(map.getZoom(), zoom) }), padding: { bottom: Math.round(innerHeight * 0.34) }, duration: calm ? 0 : 450 })
+
+const lmChip = (c: string) => { const l = landmark(c); return `<span class="lmchip">${landmarkIcon(l.arch, 22)}${esc(l.name || t('lm'))}</span>` }
+interface HeroOpts { title: string; sub: string; q: string; cap?: boolean; arch?: string; std?: string; lang?: string; family?: string; spaced?: boolean }
+const hero = (c: string, o: HeroOpts) => {
+  const l = landmark(c)
+  const st = `${o.family ? `font-family:${o.family};` : ''}${o.spaced === false ? 'letter-spacing:0;' : ''}`
+  return `<header class="hero" data-q="${esc(o.q)}" style="background:${gradient(l.hue)}"><div class="ht"><h2${o.lang ? ` lang="${o.lang}"` : ''} style="${esc(st)}">${esc(o.title)}</h2>${o.std ? `<p class="std">${esc(o.std)}</p>` : ''}<p>${esc(o.sub)}</p></div>${landmarkIcon(o.arch ?? l.arch, 110)}${o.cap === false ? '' : `<small>${esc(l.name || t('lm'))}</small>`}</header>`
+}
+const tile = (v: Visit) => {
+  const l = landmark(v.country)
+  return `<button class="tile" data-id="${esc(v.id)}" style="background:${gradient(l.hue)}">${v.photos[0] ? `<img data-p="${esc(v.photos[0])}" alt="">` : landmarkIcon(l.arch, 84)}<span><b>${esc(v.city)}</b>${esc(v.date.slice(0, 4))}</span></button>`
+}
+const bindTiles = (s: HTMLElement) => {
+  hydrate(s) // tiles only show your own thumbnails or the landmark drawing: no outside lookups for places you did not open
+  s.querySelectorAll<HTMLButtonElement>('.tile').forEach((b) => (b.onclick = () => place(visits.find((v) => v.id === b.dataset.id)!)))
+}
+
+// ---------- views ----------
+function statsView() {
+  setSel(null); year = null; refresh()
+  const r = report(visits)
+  const ys = Object.entries(r.byYear).sort()
+  const max = Math.max(1, ...ys.map(([, n]) => n))
+  const s = sheet(`<div class="head"><b>${r.countries}</b><span class="of">/${WORLD_COUNTRIES}</span><span class="pct">${r.pct}% ${t('explored')}</span></div>
+    <div class="meter"><i style="width:${Math.max(r.pct, r.countries ? 1.5 : 0)}%"></i></div>
+    <div class="cards"><div><b>${visits.length}</b><span>${t('places')}</span></div><div><b>${r.cities}</b><span>${t('cities')}</span></div><div><b>${r.km.toLocaleString('en')}</b><span>${t('distance')}</span></div><div><b>${r.laps}</b><span>${t('laps')}</span></div></div>
+    ${ys.length ? `<h3>${t('years')}</h3><div class="years">${ys.map(([y, n]) => `<button data-y="${y}" aria-label="${y}: ${n}"><i style="height:${Math.max(8, (n / max) * 72)}px"></i><small>${y}</small></button>`).join('')}</div>` : `<p class="sub">${t('hint')}</p>`}
+    ${visits.length ? `<div class="row"><button class="ghost" id="sh">${ic('share', 18)}${t('share')}</button></div>` : ''}`, t('stats'))
+  s.querySelectorAll<HTMLButtonElement>('[data-y]').forEach((b) => (b.onclick = () => yearView(b.dataset.y!)))
+  if (visits.length) $('#sh').onclick = () => shareStats(null)
+}
+
+function yearView(y: string) {
+  year = y; refresh()
+  const vs = shown().sort(byDate)
+  const r = report(vs)
+  const s = sheet(`<h2>${y}</h2><p class="sub">${r.countries} ${tn('country', r.countries)} · ${vs.length} ${tn('place', vs.length)} · ${r.km.toLocaleString('en')} ${t('distance')}</p>
+    <div class="tiles">${vs.map(tile).join('')}</div>
+    <div class="row"><button class="ghost" id="sh">${ic('share', 18)}${t('share')}</button><i></i><button class="ghost" id="all">${t('all_years')}</button></div>`, y)
+  bindTiles(s)
+  $('#sh').onclick = () => shareStats(y)
+  $('#all').onclick = statsView
+  const b = new maplibregl.LngLatBounds()
+  vs.forEach((v) => b.extend([v.lng, v.lat]))
+  if (vs.length) map.fitBounds(b, { padding: { top: 90, left: 40, right: 40, bottom: Math.round(innerHeight * 0.45) }, maxZoom: 5, duration: calm ? 0 : 700 })
+}
+
+async function shareStats(y: string | null) {
+  const vs = y ? visits.filter((v) => v.date.startsWith(y)) : visits
+  const r = report(vs)
+  const world = await fullWorld()
+  const blob = await statsCard({
+    title: y ?? 'Travelog', sub: `${r.pct}% ${t('explored')}`, countries: r.countries, places: vs.length, km: r.km,
+    feats: world.features, visited: new Set(vs.map((v) => v.country)), names: world.features.map((f) => f.properties.name), labels: [tn('country', r.countries), tn('place', vs.length), 'km'],
+  })
+  await saveFile(blob, `travelog-${y ?? 'all'}.png`)
+}
+
+function country(name: string) {
+  const c = byName.get(name)
+  const vs = visits.filter((v) => v.country === name).sort((a, b) => b.date.localeCompare(a.date))
+  const sub = vs.length ? `${vs.length} ${tn('place', vs.length)} · ${t('since', { y: vs[vs.length - 1].date.slice(0, 4) })}` : t('not_visited')
+  const l = landmark(name)
+  const nm = c?.nm
+  const s = sheet(`${hero(name, { title: nm?.native ?? name, std: nm && norm(nm.std) !== norm(nm.native) ? nm.std : undefined, lang: nm?.lang, family: nm?.family, spaced: nm?.spaced, sub, q: l.name ? `${l.name} ${name}` : name })}
+    ${vs.length ? `<div class="tiles">${vs.map(tile).join('')}</div>` : ''}
+    <div class="row"><button class="pri wide" id="np">${ic('plus', 18)}${t('add_here')}</button></div>`, nm?.native ?? name)
+  bindTiles(s)
+  wikiHydrate(s)
+  $('#np').onclick = () => edit(blank({ lng: c?.center[0] ?? 0, lat: c?.center[1] ?? 0 }, name), true)
+}
+
+/** A landmark or town tapped on the detailed map: what it is, a photo (online), and a way to log it. */
+function spot(f: ML.MapGeoJSONFeature) {
+  setSel(null)
+  const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates
+  const name = String(f.properties!.name)
+  const ctry = String(map.queryRenderedFeatures(map.project([lng, lat]), { layers: ['land'] })[0]?.properties?.name ?? '')
+  const isSight = String(f.layer.id).startsWith('om-sight')
+  const kind = isSight ? t('lm') : t('k_' + String(f.properties!.class))
+  const s = sheet(`${hero(ctry, { title: name, sub: [kind, ctry].filter(Boolean).join(' · '), q: `${name} ${ctry}`, cap: false, arch: 'compass' })}
+    <div class="row"><button class="pri wide" id="np">${ic('plus', 18)}${t('add_here')}</button></div>`, name)
+  wikiHydrate(s)
+  lift([lng, lat])
+  $('#np').onclick = () => edit({ ...blank({ lng, lat }, ctry), city: name }, true)
+}
+
+function place(v: Visit) {
+  setSel(null)
+  const sub = [v.country, v.date, v.trip].filter(Boolean).join(' · ')
+  const s = sheet(`${v.photos.length ? `<div class="tiles photos">${v.photos.map((p) => `<img data-p="${esc(p)}" alt="">`).join('')}</div><h2>${esc(v.city)}</h2><p class="sub">${esc(sub)}</p>` : hero(v.country, { title: v.city, sub, q: `${v.city} ${v.country}`, cap: false })}
+    ${v.photos.length ? lmChip(v.country) : ''}${v.note ? `<p class="note">${esc(v.note)}</p>` : ''}
+    <h3>${t('postcard')}</h3><div class="row seg">${(['classic', 'polaroid', 'stamp'] as PostcardStyle[]).map((k) => `<button class="ghost" data-s="${k}">${ic('card', 16)}${t('s_' + k)}</button>`).join('')}</div>
+    <div class="row sp"><i></i><button class="ghost" id="ed">${t('edit')}</button></div>`, v.city)
+  hydrate(s)
+  wikiHydrate(s)
+  lift([v.lng, v.lat], 9) // a tapped place opens at city level, where the detailed map takes over
+  $('#ed').onclick = () => edit(v, false)
+  s.querySelectorAll<HTMLButtonElement>('[data-s]').forEach((b) => (b.onclick = async () => {
+    const blob = await postcard(v, v.photos[0] ? await photoSrc(v.photos[0]) : undefined, b.dataset.s as PostcardStyle)
+    await saveFile(blob, 'postcard.png')
+  }))
+}
+
+// ---------- editor ----------
+function edit(v: Visit, isNew: boolean) {
+  setSel(null)
+  let { lat, lng } = v
+  let photos = [...v.photos]
+  const added: string[] = []
+  const s = sheet(`<form class="f" autocomplete="off"><h2 class="ft">${t(isNew ? 'new_place' : 'edit_place')}</h2>
+    <div class="group">
+      <label class="fld">${ic('pin')}<input name="city" placeholder="${t('city')}" value="${esc(v.city)}" required role="combobox" aria-expanded="false"><ul class="sug" role="listbox" hidden></ul></label>
+      <label class="fld">${ic('globe')}<input name="country" placeholder="${t('country_f')}" value="${esc(v.country)}"><ul class="sug" role="listbox" hidden></ul></label>
+      <label class="fld">${ic('cal')}<input name="date" type="date" required value="${esc(v.date)}" aria-label="${t('date')}"></label>
+      <label class="fld">${ic('trip')}<input name="trip" placeholder="${t('trip')}" value="${esc(v.trip ?? '')}"><ul class="sug" role="listbox" hidden></ul></label>
+    </div>
+    <textarea name="note" rows="3" placeholder="${t('memory')}">${esc(v.note)}</textarea>
+    <div class="strip"><label class="add" tabindex="0">${ic('photo', 22)}<span>${t('photos')}</span><input type="file" name="files" accept="image/*" multiple hidden></label><span class="thumbs"></span></div>
+    <button class="pri wide">${t('save')}</button>${isNew ? '' : `<button type="button" class="link danger" id="dl">${ic('trash', 16)}${t('del')}</button>`}</form>`, t(isNew ? 'new_place' : 'edit_place'))
+  const form = s.querySelector('form')!
+  const f = (n: string) => form.elements.namedItem(n) as HTMLInputElement
+  const th = s.querySelector<HTMLElement>('.thumbs')!
+  cleanup = () => { if (added.length) vault.removePhotos(added) } // unsaved new photos must not linger encrypted on disk
+
+  const draw = () => {
+    th.innerHTML = photos.map((p, i) => `<button type="button" class="x" data-i="${i}" aria-label="${t('del')}"><img data-p="${esc(p)}" alt=""></button>`).join('')
+    th.querySelectorAll<HTMLButtonElement>('.x').forEach((b) => (b.onclick = () => { photos.splice(+b.dataset.i!, 1); draw() }))
+    hydrate(th)
+  }
+  draw()
+  f('files').onchange = async () => {
+    for (const file of Array.from(f('files').files ?? [])) {
+      const p = await shrink(file)
+      if (!p) continue
+      const id = await vault.savePhoto(p.full, undefined, p.thumb)
+      thumbs.set(id, p.thumb); photos.push(id); added.push(id)
+    }
+    f('files').value = ''; draw()
+  }
+
+  autocomplete(f('city'), async (q) => search(await loadCities(), q).map((r) => ({ label: r[0], sub: regionName(r[1]), value: r[0], data: r })), (o) => {
+    const r = o.data as City
+    f('country').value = isoName.get(r[1]) ?? regionName(r[1]); typedCountry = false
+    lat = r[2]; lng = r[3] // the pin snaps to the chosen city
+  })
+  const names = countries.map((x) => x.name)
+  let typedCountry = false // true once the user types in the field (a country filled by picking a city is trusted)
+  f('country').addEventListener('input', () => { typedCountry = true; f('country').setCustomValidity('') })
+  autocomplete(f('country'), (q) => rank(names, q).map((n) => ({ label: n, value: n })), () => { typedCountry = false })
+  const trips = [...new Set(visits.map((x) => x.trip).filter(Boolean) as string[])]
+  autocomplete(f('trip'), (q) => (q ? rank(trips, q) : trips.slice(0, 6)).map((n) => ({ label: n, value: n })), () => {}, 0)
+
+  form.onsubmit = async (e) => {
+    e.preventDefault()
+    // a typed country must be one the map knows ("USA" would count as a second country and never be revealed)
+    let country = f('country').value.trim()
+    if (typedCountry && country && !names.includes(country)) {
+      const hit = rank(names, country)
+      if (hit.length === 1) country = hit[0]
+      else { f('country').setCustomValidity(t('bad_country')); f('country').reportValidity(); return }
+    }
+    const nv: Visit = { ...v, lat, lng, city: f('city').value.trim(), country, date: f('date').value, trip: f('trip').value.trim(), note: (form.elements.namedItem('note') as HTMLTextAreaElement).value, photos, updated: Date.now() }
+    await vault.save(nv)
+    await vault.removePhotos([...v.photos, ...added].filter((p) => !photos.includes(p))) // photos dropped in this edit, including ones added and removed again before saving
+    cleanup = null
+    visits = [...visits.filter((x) => x.id !== nv.id), nv]
+    refresh(); place(nv)
+  }
+  if (!isNew) $('#dl').onclick = async () => {
+    if (!confirm(t('c_delete'))) return
+    await vault.remove(v.id); await vault.removePhotos(v.photos)
+    visits = visits.filter((x) => x.id !== v.id); refresh(); hide()
+  }
+  if (isNew) f('city').focus()
+}
+
+/** A new passphrase is asked twice: one typo must not lock the vault or make a backup unreadable. */
+function askNew(first: string): string | null {
+  const a = prompt(first)
+  if (!a) return null
+  if (prompt(t('p_again')) !== a) { alert(t('a_mismatch')); return null }
+  return a
+}
+
+// ---------- settings menu (the things you rarely need) ----------
+function renderMenu() {
+  const due = visits.length > 0 && Date.now() - Number(ls.get('lastExport') ?? 0) > 30 * 864e5
+  const item = (id: string, icon: string, label: string, extra = '', cls = '') => `<button id="${id}" class="${cls}">${ic(icon)}<span class="lb">${label}</span>${extra}</button>`
+  $('#pop').innerHTML = item('ex', 'download', t('m_export'), due ? `<span class="due" title="${t('due')}" aria-label="${t('due')}">${ic('alert', 14)}</span>` : '') + item('im', 'upload', t('m_import')) + item('ky', 'key', t('m_pass')) +
+    item('lk', 'lock', t('m_lock')) + item('wp', 'trash', t('m_erase'), '', 'danger')
+  $('#ex').onclick = doExport
+  $('#im').onclick = () => $('#imf').click()
+  $('#ky').onclick = async () => {
+    const p = askNew(t('p_new'))
+    if (!p) return
+    if (p.length < 8) return void alert(t('a_short'))
+    await vault.rekey(p); alert(t('a_changed'))
+  }
+  $('#lk').onclick = () => location.reload() // drops the in-memory key
+  $('#wp').onclick = async () => { if (confirm(t('c_erase'))) { await vault.wipe(); location.reload() } }
+}
+
+async function doExport() {
+  const pass = askNew(t('p_export'))
+  if (!pass) return
+  const text = await vault.exportEnc(visits, pass)
+  // read the whole backup back (places and every photo) before trusting it
+  if ((await vault.checkExport(text, pass).catch(() => -1)) !== visits.length) return void alert(t('a_verify'))
+  await saveFile(new Blob([text], { type: 'application/json' }), `travelog-${today()}.travelog`)
+  ls.set('lastExport', String(Date.now())); refresh()
+  alert(t('a_exported', { n: visits.length }))
+}
+
+async function doImport(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  const pass = file && prompt(t('p_import'))
+  input.value = ''
+  if (!file || !pass) return
+  try {
+    const incoming = await vault.importEnc(await file.text(), pass)
+    const ids = new Set(incoming.map((v) => v.id))
+    visits = [...visits.filter((v) => !ids.has(v.id)), ...incoming]
+    refresh(); alert(t('a_imported', { n: incoming.length }))
+  } catch { alert(t('a_badfile')) }
+}
+
+// ---------- online map and photos (opt-in) ----------
+// The bundled map is fully offline. Detail tiles (OpenFreeMap) and landmark photos (Wikipedia) load only after the user says yes.
+const online = () => ls.get('online') === 'on'
+let detailOn = false
+/** The tile server is only contacted once you actually zoom in far enough to need it, not on every launch. */
+function ensureDetail() {
+  if (!ready || detailOn || !online() || map.getZoom() < 4.8) return
+  detailOn = true; showDetail(map, pal, uiLang)
+}
+
+function setOnline(on: boolean) {
+  ls.set('online', on ? 'on' : 'off'); $('#ask').hidden = true
+  detailOn = on && ready
+  if (ready) { if (on) showDetail(map, pal, uiLang); else hideDetail(map, pal) }
+  if (on) wikiHydrate($('#sheet'))
+  syncToggles()
+}
+function toggleOnline() {
+  if (ls.get('online') === null) return askOnline() // first time: explain before contacting anyone
+  setOnline(!online())
+}
+function askOnline() {
+  const a = $('#ask')
+  if (!a.hidden) return
+  a.innerHTML = `<p>${t('d_ask')}</p><div class="row"><button class="pri" id="da">${t('d_allow')}</button><button class="ghost" id="dn">${t('d_later')}</button></div>`
+  a.hidden = false
+  $('#da').onclick = () => setOnline(true)
+  $('#dn').onclick = () => setOnline(false)
+}
+
+boot()
