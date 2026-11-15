@@ -19,6 +19,7 @@ import { onThisDay, report, tripLines, WORLD_COUNTRIES } from './stats'
 import { DARK, LIGHT, type Pal } from './theme'
 import type { Visit } from './types'
 import { wikiPhoto } from './wiki'
+import { slow } from './net'
 import { flagUrl, fullWorld, META, visitedPieces, worldUrl, type Meta } from './world'
 
 // The map library is a big separate chunk: the lock screen paints without it, and it downloads while you type the passphrase.
@@ -128,7 +129,7 @@ async function start() {
     <div id="pop" class="glass" hidden></div><input type="file" id="imf" accept=".travelog,.json" hidden>
     <button id="add" class="glass" aria-label="${t('add')}"><span class="plus">${ic('plus', 22)}</span><span class="lab">${t('add')}</span></button>
     <div id="load" class="glass" hidden><i class="spin"></i>${t('loading')}</div>
-    <div id="hov" hidden></div><div id="ask" class="glass" role="alertdialog" hidden></div>
+    <div id="hov" hidden></div>
     <div id="sheet" class="glass" role="dialog" tabindex="-1" inert></div>`
 
   renderHud() // show the count at once; the map data below takes a moment
@@ -214,7 +215,7 @@ async function start() {
   let idleT = 0
   map.on('idle', () => { clearTimeout(idleT); idleT = window.setTimeout(syncLabels, 100) }) // clusters settle after data changes
   map.on('load', () => { ready = true; applyPalette(); setSel(selected); refresh(); ensureDetail() })
-  map.on('zoomend', () => { if (map.getZoom() >= 4 && ls.get('online') === null) askOnline(); ensureDetail() })
+  map.on('zoomend', ensureDetail)
 
   // chunked detail loading is MapLibre's tile streaming; this just tells the user while tiles are still arriving
   let loadT = 0
@@ -249,7 +250,7 @@ async function start() {
   $('#add').onclick = () => edit(blank(map.getCenter()), true)
   $('#menu').onclick = () => { renderMenu(); $('#pop').hidden = !$('#pop').hidden }
   $('#tg-fog').onclick = () => { const on = ls.get('fog') === '0'; ls.set('fog', on ? '1' : '0'); fog.setOn(on); syncLabels(); syncToggles() }
-  $('#tg-online').onclick = toggleOnline
+  $('#tg-online').onclick = () => setOnline(!online())
   $('#tg-theme').onclick = () => setTheme(theme === 'dark' ? 'light' : 'dark')
   document.addEventListener('click', (e) => { if (!(e.target as Element).closest('#pop,#menu')) $('#pop').hidden = true })
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide() })
@@ -487,14 +488,9 @@ async function thumbSrc(id: string): Promise<string | undefined> {
 }
 const hydrate = (root: ParentNode) => root.querySelectorAll<HTMLImageElement>('img[data-p]').forEach(async (im) => { const s = await thumbSrc(im.dataset.p!); if (s && !im.dataset.full) im.src = s })
 
-/** Landmark / city photos from Wikipedia, only when the user allowed photos (a separate choice from the online map). */
-const photosOn = () => ls.get('photos') === 'on'
+/** Landmark / city photos from Wikipedia for the place name you opened (smaller on a metered connection; see net.ts). */
 function wikiHydrate(root: ParentNode) {
-  const els = root.querySelectorAll<HTMLElement>('[data-q]')
-  if (!els.length) return
-  if (ls.get('photos') === null) return askPhotos() // first time a card with a place name opens: explain before contacting anyone
-  if (!photosOn()) return
-  els.forEach(async (el) => {
+  root.querySelectorAll<HTMLElement>('[data-q]').forEach(async (el) => {
     const u = await wikiPhoto(el.dataset.q!)
     if (!u || !el.isConnected) return
     el.style.setProperty('--ph', `url("${u.replace(/"/g, '%22')}")`); el.classList.add('ph')
@@ -553,6 +549,8 @@ const lift = (c?: [number, number], zoom?: number) => map.easeTo({ ...(c && { ce
 /** Flag of a country by its map name (an SVG that ships with the app: works offline, same look on every platform). */
 const flagOf = (country: string) => byName.get(country)?.meta.iso ?? null
 const flag = (iso: string | null, cls = 'flag') => (iso ? `<img class="${cls}" src="${esc(flagUrl(iso))}" alt="" loading="lazy">` : '')
+// a flag that did not load (offline) just disappears instead of showing a broken-image icon
+addEventListener('error', (e) => { const i = e.target; if (i instanceof HTMLImageElement && i.classList.contains('flag')) i.style.visibility = 'hidden' }, true)
 const pill = (icon: string, text: string) => `<span class="pill">${icon}${esc(text)}</span>`
 interface HeroOpts { title: string; sub: string; q: string; cap?: boolean; std?: string; lang?: string; family?: string; spaced?: boolean }
 /** Card header: the country's own gradient, its flag, and (when allowed) a real photo fading in. */
@@ -689,7 +687,7 @@ function place(v: Visit) {
   void (async () => {
     for (let i = 0; i < POSTCARD_STYLES.length && alive; i++) {
       try {
-        const b = await postcard(v, await srcs, POSTCARD_STYLES[i], iso ? flagUrl(iso) : undefined)
+        const b = await postcard(v, await srcs, POSTCARD_STYLES[i], iso ? flagUrl(iso, 320) : undefined)
         if (!alive) return
         blobs[i] = b; imgs[i].src = urls[i] = URL.createObjectURL(b); imgs[i].parentElement!.classList.remove('busy')
       } catch { if (alive) { toast(t('a_photo')); return } }
@@ -828,7 +826,7 @@ function renderMenu() {
   const due = visits.length > 0 && Date.now() - Number(ls.get('lastExport') ?? 0) > 30 * 864e5
   const item = (id: string, icon: string, label: string, extra = '', cls = '') => `<button id="${id}" class="${cls}">${ic(icon)}<span class="lb">${label}</span>${extra}</button>`
   $('#pop').innerHTML = item('ex', 'download', t('m_export'), due ? `<span class="due" title="${t('due')}" aria-label="${t('due')}">${ic('alert', 14)}</span>` : '') + item('im', 'upload', t('m_import')) + item('ky', 'key', t('m_pass')) +
-    item('ph', 'photo', t('m_photos'), `<i class="tick">${photosOn() ? ic('check', 16) : ''}</i>`) + item('lk', 'lock', t('m_lock')) + item('wp', 'trash', t('m_erase'), '', 'danger')
+    item('lk', 'lock', t('m_lock')) + item('wp', 'trash', t('m_erase'), '', 'danger')
   $('#ex').onclick = doExport
   $('#im').onclick = () => $('#imf').click()
   $('#ky').onclick = async () => {
@@ -836,7 +834,6 @@ function renderMenu() {
     if (!p) return
     await vault.rekey(p); toast(t('a_changed'))
   }
-  $('#ph').onclick = () => { ls.set('photos', photosOn() ? 'off' : 'on'); if (photosOn()) wikiHydrate($('#sheet')) }
   $('#lk').onclick = () => location.reload() // drops the in-memory key
   $('#wp').onclick = async () => { if (await confirmBox(t('c_erase'), t('m_erase'), true)) { await vault.wipe(); location.reload() } }
   $('#pop').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('#pop').hidden = true })) // the menu closes when you pick something
@@ -870,46 +867,21 @@ async function doImport(e: Event) {
   } catch { toast(t('a_badfile')) }
 }
 
-// ---------- online map and photos (opt-in) ----------
-// The bundled map is fully offline. Detail tiles (OpenFreeMap) and landmark photos (Wikipedia) load only after the user says yes.
-const online = () => ls.get('online') === 'on'
+// ---------- detailed map ----------
+// The bundled map is fully offline. The detailed map (OpenFreeMap tiles) loads by default, but only once you zoom in far enough to need it,
+// and not on a very slow link or with data saver on (the layers button turns it on or off for good).
+const online = () => { const v = ls.get('online'); return v === null ? !slow() : v === 'on' }
 let detailOn = false
-/** The tile server is only contacted once you actually zoom in far enough to need it, not on every launch. */
 function ensureDetail() {
   if (!ready || detailOn || !online() || map.getZoom() < 4.8) return
   detailOn = true; showDetail(map, pal, uiLang)
 }
 
 function setOnline(on: boolean) {
-  ls.set('online', on ? 'on' : 'off'); $('#ask').hidden = true
+  ls.set('online', on ? 'on' : 'off')
   detailOn = on && ready
   if (ready) { if (on) showDetail(map, pal, uiLang); else hideDetail(map, pal) }
   syncToggles()
-}
-function setPhotos(on: boolean) {
-  ls.set('photos', on ? 'on' : 'off'); $('#ask').hidden = true
-  if (on) wikiHydrate($('#sheet'))
-  if (!$('#pop').hidden) renderMenu()
-}
-function askPhotos() {
-  const a = $('#ask')
-  if (!a.hidden) return
-  a.innerHTML = `<p>${t('d_ask_photos')}</p><div class="row"><button class="pri" id="da">${t('d_allow')}</button><button class="ghost" id="dn">${t('d_later')}</button></div>`
-  a.hidden = false
-  $('#da').onclick = () => setPhotos(true)
-  $('#dn').onclick = () => setPhotos(false)
-}
-function toggleOnline() {
-  if (ls.get('online') === null) return askOnline() // first time: explain before contacting anyone
-  setOnline(!online())
-}
-function askOnline() {
-  const a = $('#ask')
-  if (!a.hidden) return
-  a.innerHTML = `<p>${t('d_ask')}</p><div class="row"><button class="pri" id="da">${t('d_allow')}</button><button class="ghost" id="dn">${t('d_later')}</button></div>`
-  a.hidden = false
-  $('#da').onclick = () => setOnline(true)
-  $('#dn').onclick = () => setOnline(false)
 }
 
 boot()

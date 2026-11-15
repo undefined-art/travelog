@@ -1,9 +1,8 @@
 // Build step (runs before dev/build/test): turns world-atlas into what the app needs.
 //   public/world.geojson        one file for the map (MapLibre's worker downloads it); the fog and the stats picture reuse it
-//   public/flags/<iso>.svg      simple flags (no coats of arms: ~150 KB for all countries instead of 1.6 MB)
 //   src/data/world-meta.json    name, ISO code, label position and framing box of every country (a few KB)
 import { createRequire } from 'node:module'
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { bounds, mainBounds, simplify, unwrap } from '../src/geo.ts'
 
 const require = createRequire(import.meta.url)
@@ -48,13 +47,6 @@ writeFileSync(new URL('../public/world.geojson', import.meta.url), JSON.stringif
 }))
 writeFileSync(new URL('../src/data/world-meta.json', import.meta.url), JSON.stringify(meta))
 
-// flags: only the countries we have, next to the app (SVG: the same look on every platform)
-rmSync(new URL('../public/flags', import.meta.url), { recursive: true, force: true })
-mkdirSync(new URL('../public/flags', import.meta.url), { recursive: true })
-let flags = 0
-for (const m of meta as { iso: string | null }[]) {
-  const f = m.iso && new URL(`../node_modules/country-flag-icons/3x2/${m.iso}.svg`, import.meta.url)
-  if (f && existsSync(f)) { copyFileSync(f, new URL(`../public/flags/${m.iso!.toLowerCase()}.svg`, import.meta.url)); flags++ }
-}
+rmSync(new URL('../public/flags', import.meta.url), { recursive: true, force: true }) // flags are fetched from flagcdn.com now
 rmSync(new URL('../public/geo', import.meta.url), { recursive: true, force: true }) // older builds wrote per-country outline files here
-console.log(`world: ${feats.length} countries, ${flags} flags`)
+console.log(`world: ${feats.length} countries`)

@@ -1,8 +1,7 @@
 # Travelog
 
 A private travel map. Mark places, add photos and notes, see stats, postcards and a fog over what you have not seen yet.
-Everything is encrypted on the device (Argon2id + AES-GCM). The base map is bundled and works offline; the detailed map
-and Wikipedia photos are optional and only contact the network after you say yes.
+Everything is encrypted on the device (Argon2id + AES-GCM). The base map is bundled and works offline; the detailed map, place photos and flags are loaded from the network when available.
 
 TypeScript + Vite + MapLibre. Runs as a web app (PWA), an iOS/Android app (Capacitor) and a desktop app (Tauri).
 
@@ -19,7 +18,7 @@ node scripts/size.mjs   # what the build weighs, by part
 ```
 
 `dev`, `build` and `test` first run `node scripts/world.ts`. It turns `world-atlas` into the files the app needs and
-writes them to places that are **not** committed: `public/world.geojson`, `public/flags/`, `src/data/world-meta.json`.
+writes them to places that are **not** committed: `public/world.geojson`, `src/data/world-meta.json`.
 
 `scripts/cities.mjs` and `scripts/countries.mjs` are one-off generators; their results (`src/data/cities.csv`,
 `src/data/countries.json`) are committed.
@@ -43,5 +42,9 @@ cd src-tauri && cargo tauri dev    # desktop (needs Rust)
 
 ## Privacy
 
-No analytics, no accounts. Network access is opt-in and separate: the detailed map (OpenFreeMap tiles) and
-photos of places you open (Wikipedia). The page's Content-Security-Policy allows only those hosts.
+No analytics, no accounts. Your places, notes and photos never leave the device and are stored encrypted.
+The app does contact three public hosts to look things up (all listed in the page's Content-Security-Policy):
+OpenFreeMap (tiles of the detailed map, when you zoom in), Wikipedia/Wikimedia (a photo for the place name you open) and
+flagcdn.com (flags). They see those lookups (country codes, place names, the area on screen), nothing else.
+On a metered or slow connection (data saver, 2G/3G, cellular; Chrome/Android only) pictures are requested smaller,
+and on 2G/data saver the detailed map waits until you switch it on with the layers button.

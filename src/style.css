@@ -171,10 +171,6 @@ textarea:focus{border-color:var(--acc)}
 .wide{width:100%}
 .link{display:flex;align-items:center;gap:8px;margin:10px auto 0;background:none;border:0;padding:10px;font-size:14px;min-height:44px}
 
-#ask{position:absolute;z-index:5;left:12px;right:12px;top:calc(110px + var(--st));max-width:380px;padding:16px;border-radius:22px;background:var(--sheet)}
-#ask[hidden]{display:none}
-#ask p{margin:0 0 12px;font-size:14px;line-height:1.45}
-#ask .pri,#ask .ghost{min-height:42px;padding:10px 16px;font-size:14px}
 
 .lock{max-width:360px;margin:0 auto;padding:0 20px;height:100%;display:flex;flex-direction:column;justify-content:center}
 .lock h1{margin:0 0 10px;font:600 60px/1 var(--serif);letter-spacing:-.035em}
@@ -255,8 +251,8 @@ textarea:focus{border-color:var(--acc)}
 .bx.list{padding:8px}
 .bx.bars{padding:14px 12px 10px}
 
-/* image placeholder: country-coloured gradient + a glow + contour lines. Pure CSS (--h = hue), so it costs no bytes per card and shows while the photo loads. */
-.art{background:radial-gradient(circle at 82% 16%,hsl(calc(var(--h) + 28) 75% 60%/.4),transparent 55%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='150'%3E%3Cg fill='none' stroke='white' stroke-opacity='.09' stroke-width='1.4'%3E%3Cpath d='M0 20C60 2 90 38 120 20S180 2 240 20'/%3E%3Cpath d='M0 50C60 32 90 68 120 50S180 32 240 50'/%3E%3Cpath d='M0 80C60 62 90 98 120 80S180 62 240 80'/%3E%3Cpath d='M0 110C60 92 90 128 120 110S180 92 240 110'/%3E%3Cpath d='M0 140C60 122 90 158 120 140S180 122 240 140'/%3E%3C/g%3E%3C/svg%3E") calc(var(--h) * 1px) calc(var(--h) * .6px)/240px 150px,linear-gradient(150deg,hsl(var(--h) 44% 30%),hsl(calc(var(--h) + 50) 50% 12%))}
+/* image placeholder: a muted, country-tinted surface with faint contour lines. Pure CSS (--h = hue): no bytes per card, visible while the photo loads. */
+.art{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='150'%3E%3Cg fill='none' stroke='white' stroke-opacity='.06' stroke-width='1.4'%3E%3Cpath d='M0 20C60 2 90 38 120 20S180 2 240 20'/%3E%3Cpath d='M0 50C60 32 90 68 120 50S180 32 240 50'/%3E%3Cpath d='M0 80C60 62 90 98 120 80S180 62 240 80'/%3E%3Cpath d='M0 110C60 92 90 128 120 110S180 92 240 110'/%3E%3Cpath d='M0 140C60 122 90 158 120 140S180 122 240 140'/%3E%3C/g%3E%3C/svg%3E") calc(var(--h) * 1px) calc(var(--h) * .6px)/240px 150px,linear-gradient(150deg,hsl(var(--h) 16% 30%),hsl(var(--h) 18% 17%))}
 .hero{padding-top:70px}
 .hero .ht{max-width:86%}
 .lead .slides img.art{min-height:200px}

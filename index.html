@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <!-- connect-src allows only this origin, the desktop shell's local IPC, OpenFreeMap tiles and the Wikipedia API/images (all contacted only after the user opts in to online map and photos). -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob: https://*.wikimedia.org; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; child-src blob:; connect-src 'self' ipc: http://ipc.localhost https://tiles.openfreemap.org https://en.wikipedia.org">
+  <!-- Hosts the app may contact: OpenFreeMap tiles (detailed map), the Wikipedia API and Wikimedia images (place photos), flagcdn.com (flags). Nothing else; your places, notes and photos never leave the device. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob: https://*.wikimedia.org https://flagcdn.com; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; child-src blob:; connect-src 'self' ipc: http://ipc.localhost https://tiles.openfreemap.org https://en.wikipedia.org">
   <meta name="theme-color" content="#0b0d10">
   <link rel="icon" href="/icon.svg">
   <title>Travelog</title>

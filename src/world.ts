@@ -1,5 +1,6 @@
 import data from './data/world-meta.json'
 import { simplify } from './geo'
+import { lite } from './net'
 
 // The world is prepared at build time (scripts/world.ts). The main thread holds only this small table;
 // full outlines are fetched on demand and MapLibre's worker downloads/parses the map data itself.
@@ -12,7 +13,8 @@ export interface Piece { bb: [number, number, number, number]; rings: Ring[]; co
 
 const url = (p: string) => new URL(p, document.baseURI).href
 export const worldUrl = () => url('world.geojson')
-export const flagUrl = (iso: string) => url(`flags/${iso.toLowerCase()}.svg`)
+/** Flags come from flagcdn.com (small WebP, widths 20/40/80/160/320). The width is chosen for the use; a metered link gets the smallest one. */
+export const flagUrl = (iso: string, w: 40 | 80 | 320 = 80) => `https://flagcdn.com/w${lite() && w === 80 ? 40 : w}/${iso.toLowerCase()}.webp`
 
 const pieces = new Map<string, Piece[]>()
 /** Outlines of the countries the fog reveals. The world file is fetched (it is cached by the browser and the service worker),
