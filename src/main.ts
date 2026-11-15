@@ -10,7 +10,7 @@ import { hideDetail, recolor, showDetail } from './detail'
 import { createFog } from './fog'
 import { ic } from './icons'
 import { t, tn } from './i18n'
-import { gradient, landmark, landmarkIcon } from './landmarks'
+import { gradient, landmark } from './landmarks'
 import { countryName, type CName } from './names'
 import { postcard, statsCard, type PostcardStyle } from './postcard'
 import { saveFile } from './share'
@@ -18,7 +18,7 @@ import { onThisDay, report, tripLines, WORLD_COUNTRIES } from './stats'
 import { DARK, LIGHT, type Pal } from './theme'
 import type { Visit } from './types'
 import { wikiPhoto } from './wiki'
-import { countryGeo, fullWorld, META, worldUrl, type Meta } from './world'
+import { countryGeo, flagUrl, fullWorld, META, worldUrl, type Meta } from './world'
 
 // The map library is a big separate chunk: the lock screen paints without it, and it downloads while you type the passphrase.
 let maplibregl!: typeof ML
@@ -36,6 +36,9 @@ const ls = {
 
 // tappable things on the detailed map: landmarks and towns/cities
 const TAP = ['om-sight', 'om-sight-name', 'om-place-city', 'om-place-town', 'om-place-village']
+
+// countries light up under the cursor only while zoomed out (close up you are looking at a city, not choosing a country)
+const HOVER_MAX_ZOOM = 5.5
 
 // visited-country glow: stronger with more places, fading out as the detailed map takes over
 const VIS: any = ['interpolate', ['linear'], ['coalesce', ['feature-state', 'n'], 0], 0, 0, 1, 0.55, 6, 0.95]
@@ -75,7 +78,7 @@ function applyPalette() {
   p('routes', 'line-color', pal.routes); p('pins-halo', 'circle-color', pal.acc); p('pins', 'circle-stroke-color', pal.acc)
   for (const id of clusterImgs) map.removeImage(id) // redrawn on demand with the new palette
   clusterImgs.clear()
-  p('hov-fill', 'fill-color', pal.acc); p('hov-line', 'line-color', pal.acc); p('hov-pt', 'circle-color', pal.acc); p('hov-pt', 'circle-stroke-color', pal.acc)
+  p('hov-fill', 'fill-color', pal.acc); p('hov-line', 'line-color', pal.acc);
   for (const id of ['sel-fill', 'sel-glow', 'sel-line']) p(id, id === 'sel-fill' ? 'fill-color' : 'line-color', pal.acc)
   fog.setColors({ veil: pal.fog, grain: pal.mist, rim: pal.acc })
   recolor(map, pal, uiLang, online())
@@ -144,22 +147,20 @@ async function start() {
         c: { type: 'geojson', data: worldUrl(), promoteId: 'name' }, // a URL: the worker downloads and parses it, the main thread never holds a copy
         v: { type: 'geojson', data: pins(), cluster: true, clusterRadius: 38, clusterMaxZoom: 6 },
         r: { type: 'geojson', data: routes() },
-        h: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }, // the town / landmark under the cursor
       },
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': pal.bg } },
         { id: 'land', type: 'fill', source: 'c', paint: { 'fill-color': pal.land } },
         { id: 'seen', type: 'fill', source: 'c', paint: { 'fill-color': pal.acc, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, VIS, 7, ['*', VIS, 0.12]] } },
         { id: 'line', type: 'line', source: 'c', paint: { 'line-color': pal.bg, 'line-width': 0.6 } },
-        { id: 'hov-fill', type: 'fill', source: 'c', filter: nul, paint: { 'fill-color': pal.acc, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, 0.2, 7, 0] } },
-        { id: 'hov-line', type: 'line', source: 'c', filter: nul, paint: { 'line-color': pal.acc, 'line-width': 1.6, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 5, 0.9, 8, 0] } },
+        { id: 'hov-fill', type: 'fill', source: 'c', filter: nul, paint: { 'fill-color': pal.acc, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0.2, HOVER_MAX_ZOOM, 0] } },
+        { id: 'hov-line', type: 'line', source: 'c', filter: nul, paint: { 'line-color': pal.acc, 'line-width': 1.6, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0.9, HOVER_MAX_ZOOM, 0] } },
         { id: 'sel-fill', type: 'fill', source: 'c', filter: nul, paint: { 'fill-color': pal.acc, 'fill-opacity': 0.2 } },
         { id: 'sel-glow', type: 'line', source: 'c', filter: nul, paint: { 'line-color': pal.acc, 'line-width': 9, 'line-blur': 7, 'line-opacity': 0.55 } },
         { id: 'sel-line', type: 'line', source: 'c', filter: nul, paint: { 'line-color': pal.acc, 'line-width': 2.2 } },
         { id: 'routes', type: 'line', source: 'r', paint: { 'line-color': pal.routes, 'line-width': 1.6, 'line-opacity': 0.85, 'line-dasharray': [2, 2] } },
         { id: 'clusters', type: 'symbol', source: 'v', filter: ['has', 'point_count'], layout: { 'icon-image': ['concat', 'cl-', ['to-string', ['get', 'point_count']]], 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
         { id: 'pins-halo', type: 'circle', source: 'v', filter: ['!', ['has', 'point_count']], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 9, 8, 14, 14, 18], 'circle-color': pal.acc, 'circle-opacity': 0.3, 'circle-blur': 0.6 } },
-        { id: 'hov-pt', type: 'circle', source: 'h', paint: { 'circle-radius': 12, 'circle-color': pal.acc, 'circle-opacity': 0.3, 'circle-stroke-color': pal.acc, 'circle-stroke-width': 2 } },
         { id: 'pins', type: 'circle', source: 'v', filter: ['!', ['has', 'point_count']], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 4.5, 8, 6.5, 14, 9], 'circle-color': '#fff', 'circle-stroke-color': pal.acc, 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 1, 2.5, 14, 4] } },
       ],
     },
@@ -221,25 +222,26 @@ async function start() {
   map.on('dataloading', (e: any) => { if (e.sourceId === 'om' && !loadT) loadT = window.setTimeout(() => { $('#load').hidden = false }, 350) })
   map.on('idle', () => { clearTimeout(loadT); loadT = 0; $('#load').hidden = true })
 
-  // desktop: whatever is under the cursor lights up (country, town or landmark) and gets a name tag. Never while panning.
+  // desktop: the country under the cursor lights up, always with its name; only while zoomed out, never while panning
   let hovRaf = 0
-  const clearHover = () => { $('#hov').hidden = true; if (ready) setHover('', null) }
+  const clearHover = () => { $('#hov').hidden = true; if (ready) setHover('') }
   addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse' || hovRaf) return
     hovRaf = requestAnimationFrame(() => {
       hovRaf = 0
       if (!ready) return
-      if ((e.target as Element).closest?.('.glass,.fab,.lbl') || map.isMoving()) return clearHover()
+      if ((e.target as Element).closest?.('.glass,.fab') || map.isMoving() || map.getZoom() >= HOVER_MAX_ZOOM) return clearHover()
       const r = map.getContainer().getBoundingClientRect()
-      const p = { x: e.clientX - r.left, y: e.clientY - r.top }
-      const spotF = spotAt(p)
-      const land = spotF ? undefined : map.queryRenderedFeatures([p.x, p.y], { layers: ['land'] })[0]
-      const country = land ? String(land.properties!.name) : ''
-      const text = spotF ? String(spotF.properties!.name) : country ? byName.get(country)?.nm.native ?? country : ''
-      setHover(country, spotF ? ((spotF.geometry as GeoJSON.Point).coordinates as [number, number]) : null)
+      const land = map.queryRenderedFeatures([e.clientX - r.left, e.clientY - r.top], { layers: ['land'] })[0]
+      const name = land ? String(land.properties!.name) : ''
+      const nm = byName.get(name)?.nm
+      setHover(name)
       const h = $('#hov')
-      h.hidden = !text
-      if (text) { h.textContent = text; h.style.transform = `translate(${e.clientX + 16}px,${e.clientY + 16}px)` }
+      h.hidden = !name
+      if (name) {
+        h.innerHTML = `<span>${esc(nm?.native ?? name)}</span>${nm && norm(nm.std) !== norm(nm.native) ? `<small>${esc(nm.std)}</small>` : ''}`
+        h.style.transform = `translate(${e.clientX + 16}px,${e.clientY + 16}px)`
+      }
     })
   }, { passive: true })
   document.addEventListener('pointerleave', clearHover)
@@ -427,19 +429,13 @@ function syncLabels() {
   }
 }
 
-// ---------- hover highlight ----------
-let hovCountry = '', hovKey = ''
-function setHover(country: string, pt: [number, number] | null) {
-  if (country !== hovCountry) {
-    hovCountry = country
-    const f: any = ['==', ['get', 'name'], country]
-    map.setFilter('hov-fill', f); map.setFilter('hov-line', f)
-  }
-  const key = pt ? pt.join() : ''
-  if (key !== hovKey) {
-    hovKey = key
-    ;(map.getSource('h') as ML.GeoJSONSource).setData({ type: 'FeatureCollection', features: pt ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: pt } }] : [] } as any)
-  }
+// ---------- hover highlight (countries only) ----------
+let hovCountry = ''
+function setHover(country: string) {
+  if (country === hovCountry) return
+  hovCountry = country
+  const f: any = ['==', ['get', 'name'], country]
+  map.setFilter('hov-fill', f); map.setFilter('hov-line', f)
 }
 
 /** The town or landmark nearest to a screen point (within ~16 px), if the detailed map is showing any. */
@@ -492,10 +488,14 @@ async function thumbSrc(id: string): Promise<string | undefined> {
 }
 const hydrate = (root: ParentNode) => root.querySelectorAll<HTMLImageElement>('img[data-p]').forEach(async (im) => { const s = await thumbSrc(im.dataset.p!); if (s) im.src = s })
 
-/** Landmark / city photos (only when the user allowed online access). */
+/** Landmark / city photos from Wikipedia, only when the user allowed photos (a separate choice from the online map). */
+const photosOn = () => ls.get('photos') === 'on'
 function wikiHydrate(root: ParentNode) {
-  if (!online()) return
-  root.querySelectorAll<HTMLElement>('[data-q]').forEach(async (el) => {
+  const els = root.querySelectorAll<HTMLElement>('[data-q]')
+  if (!els.length) return
+  if (ls.get('photos') === null) return askPhotos() // first time a card with a place name opens: explain before contacting anyone
+  if (!photosOn()) return
+  els.forEach(async (el) => {
     const u = await wikiPhoto(el.dataset.q!)
     if (!u || !el.isConnected) return
     el.style.setProperty('--ph', `url("${u.replace(/"/g, '%22')}")`); el.classList.add('ph')
@@ -550,16 +550,20 @@ function hide() {
 }
 const lift = (c?: [number, number], zoom?: number) => map.easeTo({ ...(c && { center: c }), ...(zoom && { zoom: Math.max(map.getZoom(), zoom) }), padding: { bottom: Math.round(innerHeight * 0.34) }, duration: calm ? 0 : 450 })
 
-const lmChip = (c: string) => { const l = landmark(c); return `<span class="lmchip">${landmarkIcon(l.arch, 22)}${esc(l.name || t('lm'))}</span>` }
-interface HeroOpts { title: string; sub: string; q: string; cap?: boolean; arch?: string; std?: string; lang?: string; family?: string; spaced?: boolean }
+/** Flag of a country by its map name (an SVG that ships with the app: works offline, same look on every platform). */
+const flagOf = (country: string) => byName.get(country)?.meta.iso ?? null
+const flag = (iso: string | null, cls = 'flag') => (iso ? `<img class="${cls}" src="${esc(flagUrl(iso))}" alt="" loading="lazy">` : '')
+const lmChip = (c: string) => { const l = landmark(c); return `<span class="lmchip">${flag(flagOf(c), 'flag sm')}${esc(l.name || c)}</span>` }
+interface HeroOpts { title: string; sub: string; q: string; cap?: boolean; std?: string; lang?: string; family?: string; spaced?: boolean }
+/** Card header: the country's own gradient, its flag, and (when allowed) a real photo fading in. */
 const hero = (c: string, o: HeroOpts) => {
   const l = landmark(c)
   const st = `${o.family ? `font-family:${o.family};` : ''}${o.spaced === false ? 'letter-spacing:0;' : ''}`
-  return `<header class="hero" data-q="${esc(o.q)}" style="background:${gradient(l.hue)}"><div class="ht"><h2${o.lang ? ` lang="${o.lang}"` : ''} style="${esc(st)}">${esc(o.title)}</h2>${o.std ? `<p class="std">${esc(o.std)}</p>` : ''}<p>${esc(o.sub)}</p></div>${landmarkIcon(o.arch ?? l.arch, 110)}${o.cap === false ? '' : `<small>${esc(l.name || t('lm'))}</small>`}</header>`
+  return `<header class="hero" data-q="${esc(o.q)}" style="background:${gradient(l.hue)}">${flag(flagOf(c))}<div class="ht"><h2${o.lang ? ` lang="${o.lang}"` : ''} style="${esc(st)}">${esc(o.title)}</h2>${o.std ? `<p class="std">${esc(o.std)}</p>` : ''}<p>${esc(o.sub)}</p></div>${o.cap === false || !l.name ? '' : `<small>${esc(l.name)}</small>`}</header>`
 }
 const tile = (v: Visit) => {
   const l = landmark(v.country)
-  return `<button class="tile" data-id="${esc(v.id)}" style="background:${gradient(l.hue)}">${v.photos[0] ? `<img data-p="${esc(v.photos[0])}" alt="">` : landmarkIcon(l.arch, 84)}<span><b>${esc(v.city)}</b>${esc(v.date.slice(0, 4))}</span></button>`
+  return `<button class="tile" data-id="${esc(v.id)}" style="background:${gradient(l.hue)}">${v.photos[0] ? `<img data-p="${esc(v.photos[0])}" alt="">` : ''}${flag(flagOf(v.country), 'flag sm')}<span><b>${esc(v.city)}</b>${esc(v.date.slice(0, 4))}</span></button>`
 }
 const bindTiles = (s: HTMLElement) => {
   hydrate(s) // tiles only show your own thumbnails or the landmark drawing: no outside lookups for places you did not open
@@ -629,7 +633,7 @@ function spot(f: ML.MapGeoJSONFeature) {
   const ctry = String(map.queryRenderedFeatures(map.project([lng, lat]), { layers: ['land'] })[0]?.properties?.name ?? '')
   const isSight = String(f.layer.id).startsWith('om-sight')
   const kind = isSight ? t('lm') : t('k_' + String(f.properties!.class))
-  const s = sheet(`${hero(ctry, { title: name, sub: [kind, ctry].filter(Boolean).join(' · '), q: `${name} ${ctry}`, cap: false, arch: 'compass' })}
+  const s = sheet(`${hero(ctry, { title: name, sub: [kind, ctry].filter(Boolean).join(' · '), q: `${name} ${ctry}`, cap: false })}
     <div class="row"><button class="pri wide" id="np">${ic('plus', 18)}${t('add_here')}</button></div>`, name)
   wikiHydrate(s)
   lift([lng, lat])
@@ -648,7 +652,8 @@ function place(v: Visit) {
   lift([v.lng, v.lat], 9) // a tapped place opens at city level, where the detailed map takes over
   $('#ed').onclick = () => edit(v, false)
   s.querySelectorAll<HTMLButtonElement>('[data-s]').forEach((b) => (b.onclick = async () => {
-    const blob = await postcard(v, v.photos[0] ? await photoSrc(v.photos[0]) : undefined, b.dataset.s as PostcardStyle)
+    const iso = flagOf(v.country)
+    const blob = await postcard(v, v.photos[0] ? await photoSrc(v.photos[0]) : undefined, b.dataset.s as PostcardStyle, iso ? flagUrl(iso) : undefined)
     await saveFile(blob, 'postcard.png')
   }))
 }
@@ -731,7 +736,7 @@ function renderMenu() {
   const due = visits.length > 0 && Date.now() - Number(ls.get('lastExport') ?? 0) > 30 * 864e5
   const item = (id: string, icon: string, label: string, extra = '', cls = '') => `<button id="${id}" class="${cls}">${ic(icon)}<span class="lb">${label}</span>${extra}</button>`
   $('#pop').innerHTML = item('ex', 'download', t('m_export'), due ? `<span class="due" title="${t('due')}" aria-label="${t('due')}">${ic('alert', 14)}</span>` : '') + item('im', 'upload', t('m_import')) + item('ky', 'key', t('m_pass')) +
-    item('lk', 'lock', t('m_lock')) + item('wp', 'trash', t('m_erase'), '', 'danger')
+    item('ph', 'photo', t('m_photos'), `<i class="tick">${photosOn() ? ic('check', 16) : ''}</i>`) + item('lk', 'lock', t('m_lock')) + item('wp', 'trash', t('m_erase'), '', 'danger')
   $('#ex').onclick = doExport
   $('#im').onclick = () => $('#imf').click()
   $('#ky').onclick = async () => {
@@ -739,6 +744,7 @@ function renderMenu() {
     if (!p) return
     await vault.rekey(p); toast(t('a_changed'))
   }
+  $('#ph').onclick = () => { ls.set('photos', photosOn() ? 'off' : 'on'); if (photosOn()) wikiHydrate($('#sheet')) }
   $('#lk').onclick = () => location.reload() // drops the in-memory key
   $('#wp').onclick = async () => { if (await confirmBox(t('c_erase'), t('m_erase'), true)) { await vault.wipe(); location.reload() } }
   $('#pop').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('#pop').hidden = true })) // the menu closes when you pick something
@@ -786,8 +792,20 @@ function setOnline(on: boolean) {
   ls.set('online', on ? 'on' : 'off'); $('#ask').hidden = true
   detailOn = on && ready
   if (ready) { if (on) showDetail(map, pal, uiLang); else hideDetail(map, pal) }
-  if (on) wikiHydrate($('#sheet'))
   syncToggles()
+}
+function setPhotos(on: boolean) {
+  ls.set('photos', on ? 'on' : 'off'); $('#ask').hidden = true
+  if (on) wikiHydrate($('#sheet'))
+  if (!$('#pop').hidden) renderMenu()
+}
+function askPhotos() {
+  const a = $('#ask')
+  if (!a.hidden) return
+  a.innerHTML = `<p>${t('d_ask_photos')}</p><div class="row"><button class="pri" id="da">${t('d_allow')}</button><button class="ghost" id="dn">${t('d_later')}</button></div>`
+  a.hidden = false
+  $('#da').onclick = () => setPhotos(true)
+  $('#dn').onclick = () => setPhotos(false)
 }
 function toggleOnline() {
   if (ls.get('online') === null) return askOnline() // first time: explain before contacting anyone

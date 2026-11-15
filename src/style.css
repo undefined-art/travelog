@@ -59,7 +59,8 @@ button{cursor:pointer}
 #load[hidden]{display:none}
 .spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--fb);border-top-color:var(--acc);animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
-#hov{position:fixed;z-index:3;left:0;top:0;pointer-events:none;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;background:var(--sheet);border:1px solid var(--gb);white-space:nowrap}
+#hov{position:fixed;z-index:3;left:0;top:0;pointer-events:none;padding:6px 13px;border-radius:14px;display:flex;flex-direction:column;font-size:13px;font-weight:600;background:var(--sheet);border:1px solid var(--gb);white-space:nowrap}
+#hov small{font-size:11px;font-weight:500;color:var(--mut)}
 #hov[hidden]{display:none}
 
 /* country labels: native name in its regional typeface, familiar name small underneath. The label is the way into the country. */
@@ -89,9 +90,12 @@ h3{margin:18px 0 10px;font-size:12px;font-weight:600;color:var(--mut);text-trans
 .hero h2{font-size:clamp(30px,9vw,42px);padding-right:0;text-shadow:0 2px 14px rgba(0,0,0,.35)}
 .hero .std{margin:6px 0 0;font-size:13px;opacity:.85;font-weight:500}
 .hero p{margin:6px 0 0;opacity:.8;font-size:14px}
-.hero .lm{position:absolute;right:8px;top:12px;opacity:.5}
-.hero.ph .lm{opacity:0}
 .hero small{position:absolute;right:16px;bottom:12px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;opacity:.8;max-width:42%;text-align:right}
+.flag{position:absolute;z-index:2;top:16px;left:20px;width:44px;height:33px;border-radius:7px;object-fit:cover;box-shadow:0 2px 10px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.25)}
+.hero{padding-top:62px}
+.flag.sm{position:static;width:22px;height:16px;border-radius:4px;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.tile .flag.sm{position:absolute;top:10px;left:10px}
+.lmchip .flag.sm{box-shadow:none}
 .lmchip{display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 8px;border-radius:999px;background:var(--field);font-size:13px;color:var(--mut)}
 
 /* stats */
@@ -113,7 +117,6 @@ h3{margin:18px 0 10px;font-size:12px;font-weight:600;color:var(--mut);text-trans
 .tiles{display:flex;gap:10px;overflow-x:auto;margin:0 -20px 16px;padding:0 20px;scroll-snap-type:x mandatory;scrollbar-width:none}
 .tile{position:relative;flex:0 0 148px;height:188px;border-radius:22px;border:0;padding:12px;overflow:hidden;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;scroll-snap-align:start;isolation:isolate}
 .tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
-.tile .lm{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);opacity:.55;z-index:-1}
 .tile::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 45%,rgba(0,0,0,.7))}
 .tile span{font-size:13px;opacity:.9}
 .tile b{display:block;font-size:20px;letter-spacing:-.03em}

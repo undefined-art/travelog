@@ -5,3 +5,4 @@ dist
 public/world.geojson
 public/geo
 src/data/world-meta.json
+public/flags

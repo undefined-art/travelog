@@ -1,4 +1,4 @@
-import { landmark, landmarkSvg } from './landmarks'
+import { landmark } from './landmarks'
 import type { Visit } from './types'
 
 export type PostcardStyle = 'classic' | 'polaroid' | 'stamp'
@@ -11,7 +11,6 @@ async function img(src: string): Promise<HTMLImageElement> {
   await i.decode()
   return i
 }
-const svgImg = (arch: string, stroke: string) => img('data:image/svg+xml;utf8,' + encodeURIComponent(landmarkSvg(arch, stroke)))
 
 function cover(x: Ctx, i: HTMLImageElement, rx: number, ry: number, rw: number, rh: number) {
   x.save(); x.beginPath(); x.rect(rx, ry, rw, rh); x.clip()
@@ -20,17 +19,20 @@ function cover(x: Ctx, i: HTMLImageElement, rx: number, ry: number, rw: number, 
   x.restore()
 }
 
-/** Photo if there is one, otherwise the country's gradient with its landmark drawn faintly. */
-async function art(x: Ctx, photo: string | undefined, v: Visit, rx: number, ry: number, rw: number, rh: number) {
+/** Photo if there is one, otherwise the country's gradient with its flag. */
+async function art(x: Ctx, photo: string | undefined, flagSrc: string | undefined, v: Visit, rx: number, ry: number, rw: number, rh: number) {
   if (photo) return cover(x, await img(photo), rx, ry, rw, rh)
   const lm = landmark(v.country)
   const g = x.createLinearGradient(rx, ry, rx + rw, ry + rh)
   g.addColorStop(0, `hsl(${lm.hue} 42% 32%)`); g.addColorStop(1, `hsl(${(lm.hue + 50) % 360} 48% 14%)`)
   x.fillStyle = g; x.fillRect(rx, ry, rw, rh)
-  const s = Math.min(rw, rh) * 0.8
-  x.globalAlpha = 0.35
-  x.drawImage(await svgImg(lm.arch, '#fff'), rx + (rw - s) / 2, ry + (rh - s) / 2, s, s)
-  x.globalAlpha = 1
+  if (!flagSrc) return
+  try {
+    const f = await img(flagSrc)
+    const w = Math.min(rw * 0.5, rh * 0.5 * (4 / 3)), h = w * 0.75
+    x.save(); x.beginPath(); x.roundRect(rx + (rw - w) / 2, ry + (rh - h) / 2, w, h, w * 0.04); x.clip()
+    x.drawImage(f, rx + (rw - w) / 2, ry + (rh - h) / 2, w, h); x.restore()
+  } catch { /* no flag file: the gradient alone is fine */ }
 }
 
 const where = (v: Visit) => [v.country, v.date].filter(Boolean).join(' · ')
@@ -38,12 +40,12 @@ const png = (c: HTMLCanvasElement) => new Promise<Blob>((res, rej) => c.toBlob((
 const canvas = (w: number, h: number) => Object.assign(document.createElement('canvas'), { width: w, height: h })
 
 /** Renders a postcard PNG locally in one of three styles. */
-export async function postcard(v: Visit, photo: string | undefined, style: PostcardStyle = 'classic'): Promise<Blob> {
+export async function postcard(v: Visit, photo: string | undefined, style: PostcardStyle = 'classic', flagSrc?: string): Promise<Blob> {
   const c = canvas(W, H)
   const x = c.getContext('2d')!
   x.textBaseline = 'alphabetic'
   if (style === 'classic') {
-    await art(x, photo, v, 0, 0, W, H)
+    await art(x, photo, flagSrc, v, 0, 0, W, H)
     const sh = x.createLinearGradient(0, H * 0.55, 0, H)
     sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.78)')
     x.fillStyle = sh; x.fillRect(0, 0, W, H)
@@ -58,7 +60,7 @@ export async function postcard(v: Visit, photo: string | undefined, style: Postc
     x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 40; x.shadowOffsetY = 18
     x.fillStyle = '#fbfaf6'; x.fillRect(-340, -350, 680, 720)
     x.shadowColor = 'transparent'
-    await art(x, photo, v, -300, -310, 600, 520)
+    await art(x, photo, flagSrc, v, -300, -310, 600, 520)
     x.fillStyle = '#2a2a2a'; x.textAlign = 'center'
     x.font = 'italic 600 52px Georgia,serif'; x.fillText(v.city, 0, 290)
     x.font = '400 28px Georgia,serif'; x.fillStyle = '#666'; x.fillText(where(v), 0, 335)
@@ -70,7 +72,7 @@ export async function postcard(v: Visit, photo: string | undefined, style: Postc
     x.fillStyle = '#1c2230' // perforation = bg-coloured notches
     for (let i = 0; i <= sw; i += 40) for (const yy of [sy, sy + sh2]) { x.beginPath(); x.arc(sx + i, yy, 11, 0, 7); x.fill() }
     for (let i = 0; i <= sh2; i += 40) for (const xx of [sx, sx + sw]) { x.beginPath(); x.arc(xx, sy + i, 11, 0, 7); x.fill() }
-    await art(x, photo, v, sx + 34, sy + 34, sw - 68, sh2 - 150)
+    await art(x, photo, flagSrc, v, sx + 34, sy + 34, sw - 68, sh2 - 150)
     x.fillStyle = '#1c2230'; x.font = '700 40px system-ui,sans-serif'; x.textAlign = 'left'
     x.fillText(v.country || v.city, sx + 34, sy + sh2 - 56)
     x.textAlign = 'left'; x.fillStyle = '#fff'

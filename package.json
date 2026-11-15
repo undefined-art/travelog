@@ -29,6 +29,7 @@
     "@types/geojson": "^7946.0.16",
     "all-the-cities": "^3.1.0",
     "fake-indexeddb": "^6.2.8",
+    "flag-icons": "^7.6.0",
     "polylabel": "^2.1.0",
     "topojson-client": "^3.1.0",
     "typescript": "^7.0.2",

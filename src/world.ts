@@ -12,6 +12,7 @@ export interface Piece { bb: [number, number, number, number]; rings: Ring[]; co
 
 const url = (p: string) => new URL(p, document.baseURI).href
 export const worldUrl = () => url('world.geojson')
+export const flagUrl = (iso: string) => url(`flags/${iso.toLowerCase()}.svg`)
 
 const geo = new Map<number, Promise<Piece[]>>()
 /** Outlines of one country; only visited countries are ever loaded (for the fog). */

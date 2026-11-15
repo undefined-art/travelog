@@ -17,8 +17,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2,geojson}'],
         // the 750 KB city list and the per-country outlines are fetched on first use and then cached, not installed up front
-        globIgnores: ['**/cities-*.js', '**/geo/**'],
-        runtimeCaching: [{ urlPattern: ({ url }: { url: URL }) => /\/geo\/[^/]+\/\d+\.json$|\/assets\/cities-[^/]+\.js$/.test(url.pathname), handler: 'CacheFirst', options: { cacheName: 'lazy-data', expiration: { maxEntries: 300 } } }],
+        globIgnores: ['**/cities-*.js', '**/geo/**', '**/flags/**'],
+        runtimeCaching: [{ urlPattern: ({ url }: { url: URL }) => /\/geo\/[^/]+\/\d+\.json$|\/flags\/[a-z]{2}\.svg$|\/assets\/cities-[^/]+\.js$/.test(url.pathname), handler: 'CacheFirst', options: { cacheName: 'lazy-data', expiration: { maxEntries: 300 } } }],
         maximumFileSizeToCacheInBytes: 5e6,
       },
     }),

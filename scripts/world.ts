@@ -4,7 +4,7 @@
 //   src/data/world-meta.json    name, ISO code, label position and framing box of every country (a few KB)
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { bounds, mainBounds, unwrap } from '../src/geo.ts'
 
 const require = createRequire(import.meta.url)
@@ -13,6 +13,7 @@ const { feature } = require('topojson-client')
 const topo = require('world-atlas/countries-50m.json')
 const ids: Record<string, [string, string, string]> = require('../src/data/countries.json')
 
+const ISO_FIX: Record<string, string> = { Kosovo: 'XK' } // features the id table does not know
 const r3 = (n: number) => Math.round(n * 1000) / 1000 // ~100 m: plenty for outlines that fade out before street zoom
 type Ring = number[][]
 const round = (r: Ring): Ring => r.map((p) => [r3(p[0]), r3(p[1])])
@@ -61,7 +62,7 @@ feats.forEach((f: any, i: number) => {
   const box = (p: Ring[]) => { const xs = p[0].map((q) => q[0]), ys = p[0].map((q) => q[1]); return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) }
   const main = parts.reduce((a, b) => (box(b) > box(a) ? b : a))
   const [lx, ly] = polylabel(main, 0.05)
-  meta.push({ n: name, i, id, iso: id ? ids[id]?.[0] ?? null : null, c: [r3(lx), r3(ly)], s: r3(x1 - x0), b: bounds(f).map((p) => p.map(r3)) })
+  meta.push({ n: name, i, id, iso: (id ? ids[id]?.[0] : undefined) ?? ISO_FIX[name] ?? null, c: [r3(lx), r3(ly)], s: r3(x1 - x0), b: bounds(f).map((p) => p.map(r3)) })
 
   const polys: Ring[][] = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
   // one simplification (~1 km) for map AND fog, so the revealed area's edge matches the map's coastline exactly
@@ -87,4 +88,13 @@ mkdirSync(new URL(`../public/geo/${v}`, import.meta.url), { recursive: true })
 pieces.forEach((items, i) => writeFileSync(new URL(`../public/geo/${v}/${i}.json`, import.meta.url), JSON.stringify(items)))
 writeFileSync(new URL('../public/world.geojson', import.meta.url), worldJson)
 writeFileSync(new URL('../src/data/world-meta.json', import.meta.url), JSON.stringify({ v, list: meta }))
-console.log(`world: ${feats.length} countries, data ${v}`)
+
+// flags: only the countries we have, copied next to the app (SVG, so they look the same on every platform)
+rmSync(new URL('../public/flags', import.meta.url), { recursive: true, force: true })
+mkdirSync(new URL('../public/flags', import.meta.url), { recursive: true })
+let flags = 0
+for (const m of meta as { iso: string | null }[]) {
+  const f = m.iso && new URL(`../node_modules/flag-icons/flags/4x3/${m.iso.toLowerCase()}.svg`, import.meta.url)
+  if (f && existsSync(f)) { copyFileSync(f, new URL(`../public/flags/${m.iso!.toLowerCase()}.svg`, import.meta.url)); flags++ }
+}
+console.log(`world: ${feats.length} countries, data ${v}, ${flags} flags`)
