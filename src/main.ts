@@ -548,19 +548,18 @@ const flagOf = (country: string) => byName.get(country)?.meta.iso ?? null
 const flag = (iso: string | null, cls = 'flag') => (iso ? `<img class="${cls}" src="${esc(flagUrl(iso))}" alt="" loading="lazy">` : '')
 // a flag that did not load (offline) just disappears instead of showing a broken-image icon
 addEventListener('error', (e) => { const i = e.target; if (i instanceof HTMLImageElement && i.classList.contains('flag')) i.style.visibility = 'hidden' }, true)
-const pill = (icon: string, text: string) => `<span class="pill">${icon}${esc(text)}</span>`
 interface HeroOpts { title: string; sub: string; q: string; cap?: boolean; std?: string; lang?: string; family?: string; spaced?: boolean }
 /** Card header: the country's own gradient, its flag, and (when allowed) a real photo fading in. */
 const hero = (c: string, o: HeroOpts) => {
   const l = landmark(c)
   const st = `${o.family && !o.family.startsWith('"Inter Variable"') ? `font-family:${o.family};` : ''}${o.spaced === false ? 'letter-spacing:0;' : ''}`
-  return `<header class="hero art" data-q="${esc(o.q)}" style="--h:${l.hue}">${flag(flagOf(c))}<div class="ht"><h2${o.lang ? ` lang="${o.lang}"` : ''} style="${esc(st)}">${esc(o.title)}</h2>${o.std ? `<p class="std">${esc(o.std)}</p>` : ''}<p>${esc(o.sub)}</p></div>${o.cap === false || !l.name ? '' : `<small>${esc(l.name)}</small>`}</header>`
+  return `<header class="hero art" data-q="${esc(o.q)}" style="--h:${l.hue}">${flag(flagOf(c))}<div class="ht"><h2${o.lang ? ` lang="${o.lang}"` : ''} style="${esc(st)}">${esc(o.title)}</h2>${o.std ? `<p class="std">${esc(o.std)}</p>` : ''}<p>${esc(o.sub)}</p></div></header>`
 }
 const tile = (v: Visit) => {
   const l = landmark(v.country)
-  return `<button class="tile art" data-id="${esc(v.id)}" style="--h:${l.hue}">${v.photos[0] ? `<img data-p="${esc(v.photos[0])}" alt="">` : ''}${flag(flagOf(v.country), 'flag sm')}<span><b>${esc(v.city)}</b>${esc(v.date.slice(0, 4))}</span></button>`
+  return `<button class="tile" data-id="${esc(v.id)}"><div class="ti art" style="--h:${l.hue}">${v.photos[0] ? `<img data-p="${esc(v.photos[0])}" alt="">` : ''}${flag(flagOf(v.country), 'flag sm')}</div><b>${esc(v.city)}</b><span>${esc([v.date.slice(0, 4), v.country].filter(Boolean).join(' · '))}</span></button>`
 }
-const tiles = (vs: Visit[]) => `<div class="slider tl"><div class="slides" tabindex="0" aria-label="${t('places')}">${vs.map(tile).join('')}</div>${sliderUi(vs.length)}</div>`
+const tiles = (vs: Visit[]) => `<div class="slider tl"><div class="slides" tabindex="0" aria-label="${t('places')}">${vs.map(tile).join('')}</div></div>`
 const bindTiles = (s: HTMLElement) => {
   const sl = s.querySelector<HTMLElement>('.slider.tl')
   if (sl && sl.querySelectorAll('.tile').length > 1) { const stop = slider(sl); const prev = cleanup; cleanup = () => { stop(); prev?.() } }
@@ -575,21 +574,15 @@ function statsView() {
   const ys = Object.entries(r.byYear).sort()
   const max = Math.max(1, ...ys.map(([, n]) => n))
   const top = topCountries(visits)
-  const C = 2 * Math.PI * 52
-  const stat = (i: string, n: string | number, l: string, w = '') => `<div class="bx${w}">${ic(i, 18)}<b class="v">${n}</b><span>${l}</span></div>`
-  const pages = [
-    `<div class="bento"><div class="bx big"><svg class="rg" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="v" cx="60" cy="60" r="52" stroke-dasharray="${(Math.max(r.pct, r.countries ? 1.5 : 0) / 100) * C} ${C}" transform="rotate(-90 60 60)"/></svg>
-      <div class="bn"><b>${r.countries}</b><span class="of">/${WORLD_COUNTRIES}</span></div><p class="pct">${r.pct}% ${t('explored')}</p></div>
-      ${stat('pin', visits.length, t('places'))}${stat('globe', r.cities, t('cities'))}${stat('trip', r.km.toLocaleString('en'), t('distance'))}${stat('cal', r.laps, t('laps'))}</div>`,
-    top.length ? `<h3>${t('top')}</h3><div class="bx list"><div class="tops">${top.map(([c, n]) => `<button data-c="${esc(c)}">${flag(flagOf(c), 'flag sm')}<b>${esc(c)}</b><span>${n}</span></button>`).join('')}</div></div>` : '',
-    ys.length ? `<h3>${t('years')}</h3><div class="bx bars"><div class="years">${ys.map(([y, n]) => `<button data-y="${y}" aria-label="${y}: ${n}"><em>${n}</em><i style="height:${Math.max(10, (n / max) * 72)}px"></i><small>${y}</small></button>`).join('')}</div></div>` : '',
-  ].filter(Boolean)
-  const s = sheet(`<div class="slider st"><div class="slides" tabindex="0" aria-label="${t('stats')}">${pages.map((p) => `<section>${p}</section>`).join('')}</div>${pages.length > 1 ? `<div class="dots">${'<i></i>'.repeat(pages.length)}</div>` : ''}</div>
-    ${visits.length ? `<div class="row"><button class="ghost" id="sh">${ic('share', 18)}${t('share')}</button></div>` : `<p class="sub">${t('hint')}</p>`}`, t('stats'))
+  const stat = (n: string | number, l: string) => `<div><b>${n}</b><span>${l}</span></div>`
+  const s = sheet(`<div class="m-head"><div class="m-num"><b>${r.countries}</b><span>/ ${WORLD_COUNTRIES}</span></div><p>${r.pct}% ${t('explored')}</p><div class="m-bar"><i style="width:${Math.max(r.pct, r.countries ? 1.5 : 0)}%"></i></div></div>
+    ${visits.length ? `<div class="m-grid">${stat(visits.length, t('places'))}${stat(r.cities, t('cities'))}${stat(r.km.toLocaleString('en'), t('distance'))}${stat(r.laps, t('laps'))}</div>` : `<p class="sub">${t('hint')}</p>`}
+    ${top.length ? `<h3>${t('top')}</h3><ul class="m-list">${top.map(([c, n]) => `<li><button data-c="${esc(c)}">${flag(flagOf(c), 'flag sm')}<b>${esc(c)}</b><span>${n}</span><i style="--w:${(n / top[0][1]) * 100}"></i></button></li>`).join('')}</ul>` : ''}
+    ${ys.length ? `<h3>${t('years')}</h3><div class="m-years">${ys.map(([y, n]) => `<button data-y="${y}" aria-label="${y}: ${n}"><em>${n}</em><i style="height:${Math.max(6, (n / max) * 64)}px"></i><small>${y}</small></button>`).join('')}</div>` : ''}
+    ${visits.length ? `<button class="m-share" id="sh">${ic('share', 16)}${t('share')}</button>` : ''}`, t('stats'))
   s.querySelectorAll<HTMLButtonElement>('[data-y]').forEach((b) => (b.onclick = () => yearView(b.dataset.y!)))
   s.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => (b.onclick = () => focusCountry(b.dataset.c!)))
   if (visits.length) $('#sh').onclick = () => shareStats(null)
-  cleanup = slider(s.querySelector<HTMLElement>('.slider.st')!, { auto: true })
 }
 /** The countries you logged most places in (up to 5). */
 function topCountries(vs: Visit[]): [string, number][] {
@@ -661,11 +654,11 @@ function place(v: Visit) {
   setSel(null)
   const sub = [v.country, v.date, v.trip].filter(Boolean).join(' · ')
   const hue = landmark(v.country).hue
-  const chips = `<div class="pills">${v.country ? pill(flag(flagOf(v.country), 'flag sm'), v.country) : ''}${v.date ? pill(ic('cal', 14), v.date) : ''}${v.trip ? pill(ic('trip', 14), v.trip) : ''}</div>`
+  const meta = `<p class="meta">${flag(flagOf(v.country), 'flag sm')}<span>${esc(sub)}</span></p>`
   const slides = `<div class="slider lead"><div class="slides" tabindex="0" aria-label="${t('photos')}">${v.photos.map((p) => `<img class="art" style="--h:${hue}" data-p="${esc(p)}" alt="">`).join('')}</div>${sliderUi(v.photos.length)}</div>`
-  const s = sheet(`${v.photos.length ? `${slides}<h2 class="pt">${esc(v.city)}</h2>${chips}` : hero(v.country, { title: v.city, sub: [v.date, v.trip].filter(Boolean).join(' · '), q: `${v.city} ${v.country}`, cap: false })}
-    ${v.note ? `<div class="bx note"><p>${esc(v.note)}</p></div>` : ''}
-    <div class="bx pcb"><h3>${t('postcard')}</h3><div class="slider pc"><div class="slides" tabindex="0" aria-label="${t('postcard')}">${POSTCARD_STYLES.map((k) => `<div class="pcv busy"><img alt=""><span class="spin"></span></div>`).join('')}</div>
+  const s = sheet(`${v.photos.length ? `${slides}<h2 class="pt">${esc(v.city)}</h2>${meta}` : hero(v.country, { title: v.city, sub: [v.date, v.trip].filter(Boolean).join(' · '), q: `${v.city} ${v.country}`, cap: false })}
+    ${v.note ? `<p class="note">${esc(v.note)}</p>` : ''}
+    <div class="pcb"><h3>${t('postcard')}</h3><div class="slider pc"><div class="slides" tabindex="0" aria-label="${t('postcard')}">${POSTCARD_STYLES.map((k) => `<div class="pcv busy"><img alt=""><span class="spin"></span></div>`).join('')}</div>
       <div class="pcn"><b>${t('s_' + POSTCARD_STYLES[0])}</b><div class="dots">${'<i></i>'.repeat(POSTCARD_STYLES.length)}</div></div></div></div>
     <div class="row sp"><button class="ghost" id="ed">${t('edit')}</button><i></i><button class="pri" id="pcs">${ic('share', 18)}${t('share')}</button></div>`, v.city)
   hydrate(s)
@@ -700,6 +693,8 @@ function place(v: Visit) {
 function slider(el: HTMLElement, o: { full?: boolean; auto?: boolean; on?: (i: number) => void } = {}): () => void {
   const sl = el.querySelector<HTMLElement>('.slides')!, ct = el.querySelector('.ct'), dots = [...el.querySelectorAll('.dots i')]
   const n = sl.children.length
+  // distance between two slides (a full width, or less where the next card peeks in)
+  const step = () => (sl.children[1] ? (sl.children[1] as HTMLElement).offsetLeft - (sl.children[0] as HTMLElement).offsetLeft : sl.clientWidth) || 1
   let io: IntersectionObserver | undefined
   if (o.full) {
     const seen = new Set<string>()
@@ -713,23 +708,23 @@ function slider(el: HTMLElement, o: { full?: boolean; auto?: boolean; on?: (i: n
     sl.querySelectorAll('img').forEach((i) => io!.observe(i))
   }
   const sync = () => {
-    const i = Math.max(0, Math.min(n - 1, Math.round(sl.scrollLeft / (sl.clientWidth || 1))))
+    const i = Math.max(0, Math.min(n - 1, Math.round(sl.scrollLeft / step())))
     if (ct) ct.textContent = `${i + 1}/${n}`
     dots.forEach((d, k) => d.classList.toggle('on', k === i))
     el.querySelector<HTMLButtonElement>('.prev')?.toggleAttribute('disabled', i === 0)
-    el.querySelector<HTMLButtonElement>('.next')?.toggleAttribute('disabled', i === n - 1)
+    el.querySelector<HTMLButtonElement>('.next')?.toggleAttribute('disabled', i === n - 1 || sl.scrollLeft + sl.clientWidth >= sl.scrollWidth - 2)
     if (o.auto) sl.style.height = (sl.children[i] as HTMLElement).offsetHeight + 'px'
     o.on?.(i)
   }
   sl.addEventListener('scroll', sync, { passive: true })
   // mouse users: arrow buttons and drag (a mouse cannot swipe, and a vertical wheel does not scroll sideways)
-  const go = (d: number) => sl.scrollTo({ left: (Math.round(sl.scrollLeft / sl.clientWidth) + d) * sl.clientWidth, behavior: calm ? 'auto' : 'smooth' })
+  const go = (d: number) => sl.scrollTo({ left: (Math.round(sl.scrollLeft / step()) + d) * step(), behavior: calm ? 'auto' : 'smooth' })
   if (n > 1) {
     el.insertAdjacentHTML('beforeend', `<button type="button" class="nav prev" aria-label="←">${ic('chevl', 18)}</button><button type="button" class="nav next" aria-label="→">${ic('chevr', 18)}</button>`)
     el.querySelector<HTMLElement>('.prev')!.onclick = () => go(-1)
     el.querySelector<HTMLElement>('.next')!.onclick = () => go(1)
   }
-  dots.forEach((d, k) => ((d as HTMLElement).onclick = () => sl.scrollTo({ left: k * sl.clientWidth, behavior: calm ? 'auto' : 'smooth' })))
+  dots.forEach((d, k) => ((d as HTMLElement).onclick = () => sl.scrollTo({ left: k * step(), behavior: calm ? 'auto' : 'smooth' })))
   let x0 = 0, s0 = 0, drag = false, moved = false
   sl.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) { x0 = e.clientX; s0 = sl.scrollLeft; drag = true; moved = false } })
   sl.addEventListener('pointermove', (e) => {
@@ -740,7 +735,7 @@ function slider(el: HTMLElement, o: { full?: boolean; auto?: boolean; on?: (i: n
   const end = () => { if (!drag) return; drag = false; if (moved) { sl.classList.remove('drag'); go(0) } }
   sl.addEventListener('pointerup', end); sl.addEventListener('pointercancel', end)
   sl.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false } }, true) // a drag must not open the tile it ended on
-  sl.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') sl.scrollBy({ left: (e.key === 'ArrowRight' ? 1 : -1) * sl.clientWidth, behavior: calm ? 'auto' : 'smooth' }) })
+  sl.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') sl.scrollBy({ left: (e.key === 'ArrowRight' ? 1 : -1) * step(), behavior: calm ? 'auto' : 'smooth' }) })
   sync()
   return () => io?.disconnect()
 }
