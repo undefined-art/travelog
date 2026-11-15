@@ -581,13 +581,13 @@ function statsView() {
   const max = Math.max(1, ...ys.map(([, n]) => n))
   const top = topCountries(visits)
   const C = 2 * Math.PI * 52
-  const stat = (i: string, n: string | number, l: string) => `<div>${ic(i, 18)}<b>${n}</b><span>${l}</span></div>`
+  const stat = (i: string, n: string | number, l: string, w = '') => `<div class="bx${w}">${ic(i, 18)}<b class="v">${n}</b><span>${l}</span></div>`
   const pages = [
-    `<div class="hd"><svg class="rg" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="v" cx="60" cy="60" r="52" stroke-dasharray="${(Math.max(r.pct, r.countries ? 1.5 : 0) / 100) * C} ${C}" transform="rotate(-90 60 60)"/></svg>
-      <div class="hn"><b>${r.countries}</b><span class="of">/${WORLD_COUNTRIES}</span></div><p class="pct">${r.pct}% ${t('explored')}</p></div>
-    <div class="cards">${stat('pin', visits.length, t('places'))}${stat('globe', r.cities, t('cities'))}${stat('trip', r.km.toLocaleString('en'), t('distance'))}${stat('cal', r.laps, t('laps'))}</div>`,
-    top.length ? `<h3>${t('top')}</h3><div class="top">${top.map(([c, n]) => `<button data-c="${esc(c)}">${flag(flagOf(c), 'flag sm')}<b>${esc(c)}</b><span>${n}</span></button>`).join('')}</div>` : '',
-    ys.length ? `<h3>${t('years')}</h3><div class="years">${ys.map(([y, n]) => `<button data-y="${y}" aria-label="${y}: ${n}"><em>${n}</em><i style="height:${Math.max(10, (n / max) * 72)}px"></i><small>${y}</small></button>`).join('')}</div>` : '',
+    `<div class="bento"><div class="bx big"><svg class="rg" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="v" cx="60" cy="60" r="52" stroke-dasharray="${(Math.max(r.pct, r.countries ? 1.5 : 0) / 100) * C} ${C}" transform="rotate(-90 60 60)"/></svg>
+      <div class="bn"><b>${r.countries}</b><span class="of">/${WORLD_COUNTRIES}</span></div><p class="pct">${r.pct}% ${t('explored')}</p></div>
+      ${stat('pin', visits.length, t('places'))}${stat('globe', r.cities, t('cities'))}${stat('trip', r.km.toLocaleString('en'), t('distance'))}${stat('cal', r.laps, t('laps'))}</div>`,
+    top.length ? `<h3>${t('top')}</h3><div class="bx list"><div class="tops">${top.map(([c, n]) => `<button data-c="${esc(c)}">${flag(flagOf(c), 'flag sm')}<b>${esc(c)}</b><span>${n}</span></button>`).join('')}</div></div>` : '',
+    ys.length ? `<h3>${t('years')}</h3><div class="bx bars"><div class="years">${ys.map(([y, n]) => `<button data-y="${y}" aria-label="${y}: ${n}"><em>${n}</em><i style="height:${Math.max(10, (n / max) * 72)}px"></i><small>${y}</small></button>`).join('')}</div></div>` : '',
   ].filter(Boolean)
   const s = sheet(`<div class="slider st"><div class="slides" tabindex="0" aria-label="${t('stats')}">${pages.map((p) => `<section>${p}</section>`).join('')}</div>${pages.length > 1 ? `<div class="dots">${'<i></i>'.repeat(pages.length)}</div>` : ''}</div>
     ${visits.length ? `<div class="row"><button class="ghost" id="sh">${ic('share', 18)}${t('share')}</button></div>` : `<p class="sub">${t('hint')}</p>`}`, t('stats'))
@@ -665,19 +665,18 @@ const sliderUi = (n: number, o: { ct?: boolean; dots?: boolean } = {}) =>
 function place(v: Visit) {
   setSel(null)
   const sub = [v.country, v.date, v.trip].filter(Boolean).join(' · ')
-  const slides = `<div class="slider top"><div class="slides" tabindex="0" aria-label="${t('photos')}">${v.photos.map((p) => `<img data-p="${esc(p)}" alt="">`).join('')}</div>${sliderUi(v.photos.length)}</div>`
+  const slides = `<div class="slider lead"><div class="slides" tabindex="0" aria-label="${t('photos')}">${v.photos.map((p) => `<img data-p="${esc(p)}" alt="">`).join('')}</div>${sliderUi(v.photos.length)}</div>`
   const s = sheet(`${v.photos.length ? `${slides}<h2>${esc(v.city)}</h2><p class="sub">${esc(sub)}</p>` : hero(v.country, { title: v.city, sub, q: `${v.city} ${v.country}`, cap: false })}
-    ${v.photos.length && v.country ? countryChip(v.country) : ''}${v.note ? `<p class="note">${esc(v.note)}</p>` : ''}
-    <h3>${t('postcard')}</h3>
-    <div class="slider pc"><div class="slides" tabindex="0" aria-label="${t('postcard')}">${POSTCARD_STYLES.map((k) => `<div class="pcv busy"><img alt=""><span class="spin"></span></div>`).join('')}</div>
-      <div class="pcn"><b>${t('s_' + POSTCARD_STYLES[0])}</b><div class="dots">${'<i></i>'.repeat(POSTCARD_STYLES.length)}</div></div></div>
+    ${v.photos.length && v.country ? countryChip(v.country) : ''}${v.note ? `<div class="bx note"><p>${esc(v.note)}</p></div>` : ''}
+    <div class="bx pcb"><h3>${t('postcard')}</h3><div class="slider pc"><div class="slides" tabindex="0" aria-label="${t('postcard')}">${POSTCARD_STYLES.map((k) => `<div class="pcv busy"><img alt=""><span class="spin"></span></div>`).join('')}</div>
+      <div class="pcn"><b>${t('s_' + POSTCARD_STYLES[0])}</b><div class="dots">${'<i></i>'.repeat(POSTCARD_STYLES.length)}</div></div></div></div>
     <div class="row sp"><button class="ghost" id="ed">${t('edit')}</button><i></i><button class="pri" id="pcs">${ic('share', 18)}${t('share')}</button></div>`, v.city)
   hydrate(s)
   wikiHydrate(s)
   lift([v.lng, v.lat], 9) // a tapped place opens at city level, where the detailed map takes over
   $('#ed').onclick = () => edit(v, false)
   const stops: (() => void)[] = []
-  const ph = s.querySelector<HTMLElement>('.slider.top')
+  const ph = s.querySelector<HTMLElement>('.slider.lead')
   if (ph && v.photos.length > 1) stops.push(slider(ph, { full: true }))
   // postcards: one picture per style, rendered one after the other; the one on screen is the file that gets saved
   const iso = flagOf(v.country), imgs = [...s.querySelectorAll<HTMLImageElement>('.pcv img')], label = s.querySelector('.pcn b')!
