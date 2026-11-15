@@ -90,6 +90,3 @@ export function landmark(country: string): Landmark {
   for (const c of country) h = (h * 31 + c.charCodeAt(0)) % 360
   return { name: LM[country] ?? '', hue: h }
 }
-
-/** Card backdrop unique per country: hue from the name, two-stop gradient. */
-export const gradient = (hue: number) => `linear-gradient(150deg,hsl(${hue} 42% 30%),hsl(${(hue + 50) % 360} 48% 13%))`

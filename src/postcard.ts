@@ -40,6 +40,14 @@ async function art(x: Ctx, photos: HTMLImageElement[], flagImg: HTMLImageElement
   const g = x.createLinearGradient(rx, ry, rx + rw, ry + rh)
   g.addColorStop(0, `hsl(${lm.hue} 46% 34%)`); g.addColorStop(1, `hsl(${(lm.hue + 50) % 360} 50% 13%)`)
   x.fillStyle = g; x.fillRect(rx, ry, rw, rh)
+  x.save(); x.beginPath(); x.rect(rx, ry, rw, rh); x.clip() // the same glow and contour lines as the app's image placeholders
+  const gl = x.createRadialGradient(rx + rw * 0.82, ry + rh * 0.16, 0, rx + rw * 0.82, ry + rh * 0.16, Math.max(rw, rh) * 0.6)
+  gl.addColorStop(0, `hsla(${(lm.hue + 28) % 360},75%,60%,.4)`); gl.addColorStop(1, 'transparent')
+  x.fillStyle = gl; x.fillRect(rx, ry, rw, rh)
+  x.strokeStyle = 'rgba(255,255,255,.09)'; x.lineWidth = Math.max(1.5, rw / 400)
+  const step = rh / 8, amp = step * 0.45
+  for (let y = ry; y < ry + rh + step; y += step) { x.beginPath(); x.moveTo(rx, y); for (let k = 1; k <= 4; k++) x.bezierCurveTo(rx + (rw * (k - 0.66)) / 4, y + (k % 2 ? -amp : amp), rx + (rw * (k - 0.33)) / 4, y + (k % 2 ? amp : -amp), rx + (rw * k) / 4, y); x.stroke() }
+  x.restore()
   if (flagImg) flagAt(x, flagImg, rx + rw / 2, ry + rh / 2, Math.min(rw * 0.5, rh * 0.75))
 }
 

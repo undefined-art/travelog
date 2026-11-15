@@ -11,7 +11,7 @@ import { hideDetail, recolor, showDetail } from './detail'
 import { createFog } from './fog'
 import { ic } from './icons'
 import { t, tn } from './i18n'
-import { gradient, landmark } from './landmarks'
+import { landmark } from './landmarks'
 import { countryName, type CName } from './names'
 import { fileExt, MAX_PHOTOS, POSTCARD_STYLES, postcard, statsCard, type PostcardStyle } from './postcard'
 import { saveFile } from './share'
@@ -553,17 +553,17 @@ const lift = (c?: [number, number], zoom?: number) => map.easeTo({ ...(c && { ce
 /** Flag of a country by its map name (an SVG that ships with the app: works offline, same look on every platform). */
 const flagOf = (country: string) => byName.get(country)?.meta.iso ?? null
 const flag = (iso: string | null, cls = 'flag') => (iso ? `<img class="${cls}" src="${esc(flagUrl(iso))}" alt="" loading="lazy">` : '')
-const countryChip = (c: string) => `<span class="lmchip">${flag(flagOf(c), 'flag sm')}${esc(c)}</span>`
+const pill = (icon: string, text: string) => `<span class="pill">${icon}${esc(text)}</span>`
 interface HeroOpts { title: string; sub: string; q: string; cap?: boolean; std?: string; lang?: string; family?: string; spaced?: boolean }
 /** Card header: the country's own gradient, its flag, and (when allowed) a real photo fading in. */
 const hero = (c: string, o: HeroOpts) => {
   const l = landmark(c)
-  const st = `${o.family ? `font-family:${o.family};` : ''}${o.spaced === false ? 'letter-spacing:0;' : ''}`
-  return `<header class="hero" data-q="${esc(o.q)}" style="background:${gradient(l.hue)}">${flag(flagOf(c))}<div class="ht"><h2${o.lang ? ` lang="${o.lang}"` : ''} style="${esc(st)}">${esc(o.title)}</h2>${o.std ? `<p class="std">${esc(o.std)}</p>` : ''}<p>${esc(o.sub)}</p></div>${o.cap === false || !l.name ? '' : `<small>${esc(l.name)}</small>`}</header>`
+  const st = `${o.family && !o.family.startsWith('"Inter Variable"') ? `font-family:${o.family};` : ''}${o.spaced === false ? 'letter-spacing:0;' : ''}`
+  return `<header class="hero art" data-q="${esc(o.q)}" style="--h:${l.hue}">${flag(flagOf(c))}<div class="ht"><h2${o.lang ? ` lang="${o.lang}"` : ''} style="${esc(st)}">${esc(o.title)}</h2>${o.std ? `<p class="std">${esc(o.std)}</p>` : ''}<p>${esc(o.sub)}</p></div>${o.cap === false || !l.name ? '' : `<small>${esc(l.name)}</small>`}</header>`
 }
 const tile = (v: Visit) => {
   const l = landmark(v.country)
-  return `<button class="tile" data-id="${esc(v.id)}" style="background:${gradient(l.hue)}">${v.photos[0] ? `<img data-p="${esc(v.photos[0])}" alt="">` : ''}${flag(flagOf(v.country), 'flag sm')}<span><b>${esc(v.city)}</b>${esc(v.date.slice(0, 4))}</span></button>`
+  return `<button class="tile art" data-id="${esc(v.id)}" style="--h:${l.hue}">${v.photos[0] ? `<img data-p="${esc(v.photos[0])}" alt="">` : ''}${flag(flagOf(v.country), 'flag sm')}<span><b>${esc(v.city)}</b>${esc(v.date.slice(0, 4))}</span></button>`
 }
 const tiles = (vs: Visit[]) => `<div class="slider tl"><div class="slides" tabindex="0" aria-label="${t('places')}">${vs.map(tile).join('')}</div>${sliderUi(vs.length)}</div>`
 const bindTiles = (s: HTMLElement) => {
@@ -665,9 +665,11 @@ const sliderUi = (n: number, o: { ct?: boolean; dots?: boolean } = {}) =>
 function place(v: Visit) {
   setSel(null)
   const sub = [v.country, v.date, v.trip].filter(Boolean).join(' · ')
-  const slides = `<div class="slider lead"><div class="slides" tabindex="0" aria-label="${t('photos')}">${v.photos.map((p) => `<img data-p="${esc(p)}" alt="">`).join('')}</div>${sliderUi(v.photos.length)}</div>`
-  const s = sheet(`${v.photos.length ? `${slides}<h2>${esc(v.city)}</h2><p class="sub">${esc(sub)}</p>` : hero(v.country, { title: v.city, sub, q: `${v.city} ${v.country}`, cap: false })}
-    ${v.photos.length && v.country ? countryChip(v.country) : ''}${v.note ? `<div class="bx note"><p>${esc(v.note)}</p></div>` : ''}
+  const hue = landmark(v.country).hue
+  const chips = `<div class="pills">${v.country ? pill(flag(flagOf(v.country), 'flag sm'), v.country) : ''}${v.date ? pill(ic('cal', 14), v.date) : ''}${v.trip ? pill(ic('trip', 14), v.trip) : ''}</div>`
+  const slides = `<div class="slider lead"><div class="slides" tabindex="0" aria-label="${t('photos')}">${v.photos.map((p) => `<img class="art" style="--h:${hue}" data-p="${esc(p)}" alt="">`).join('')}</div>${sliderUi(v.photos.length)}</div>`
+  const s = sheet(`${v.photos.length ? `${slides}<h2 class="pt">${esc(v.city)}</h2>${chips}` : hero(v.country, { title: v.city, sub: [v.date, v.trip].filter(Boolean).join(' · '), q: `${v.city} ${v.country}`, cap: false })}
+    ${v.note ? `<div class="bx note"><p>${esc(v.note)}</p></div>` : ''}
     <div class="bx pcb"><h3>${t('postcard')}</h3><div class="slider pc"><div class="slides" tabindex="0" aria-label="${t('postcard')}">${POSTCARD_STYLES.map((k) => `<div class="pcv busy"><img alt=""><span class="spin"></span></div>`).join('')}</div>
       <div class="pcn"><b>${t('s_' + POSTCARD_STYLES[0])}</b><div class="dots">${'<i></i>'.repeat(POSTCARD_STYLES.length)}</div></div></div></div>
     <div class="row sp"><button class="ghost" id="ed">${t('edit')}</button><i></i><button class="pri" id="pcs">${ic('share', 18)}${t('share')}</button></div>`, v.city)

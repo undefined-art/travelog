@@ -75,7 +75,8 @@ button{cursor:pointer}
 #sheet.open{transform:none;opacity:1;visibility:visible;transition-delay:0s}
 .close{position:absolute;z-index:3;top:12px;right:12px;width:36px;height:36px;border-radius:13px;border:1px solid var(--gb);background:var(--sheet);color:var(--fg);display:grid;place-items:center;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 h2{margin:0;padding-right:40px;font:600 clamp(34px,10vw,46px)/1 var(--serif);letter-spacing:-.03em}
-h3{margin:18px 0 10px;font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.09em}
+h3{display:flex;align-items:center;gap:10px;margin:20px 0 10px;font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.14em}
+h3::after{content:"";flex:1;height:1px;background:var(--fb)}
 .sub{margin:8px 0 14px;color:var(--mut)}
 .note{margin:12px 0 10px}
 .note p{margin:0;white-space:pre-wrap;font:400 17px/1.5 var(--serif)}
@@ -90,15 +91,17 @@ h3{margin:18px 0 10px;font-size:12px;font-weight:600;color:var(--mut);text-trans
 .hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 25%,rgba(0,0,0,.62))}
 .hero .ht{position:relative;max-width:72%}
 .hero h2{font-size:clamp(30px,9vw,42px);font-weight:600;padding-right:0;text-shadow:0 2px 14px rgba(0,0,0,.35)}
-.hero .std{margin:6px 0 0;font-size:13px;opacity:.85;font-weight:500}
-.hero p{margin:6px 0 0;opacity:.8;font-size:14px}
-.hero small{position:absolute;right:16px;bottom:12px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;opacity:.8;max-width:42%;text-align:right}
+.hero .std{margin:8px 0 0;font:italic 400 16px/1.2 var(--serif);opacity:.9}
+.hero p{margin:8px 0 0;opacity:.85;font-size:13px;font-weight:500;letter-spacing:.03em}
+.hero small{position:absolute;top:22px;left:76px;right:64px;width:max-content;max-width:calc(100% - 140px);padding:5px 11px;border-radius:999px;background:rgba(0,0,0,.28);font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .flag{position:absolute;z-index:2;top:16px;left:20px;width:44px;height:29px;border-radius:6px;object-fit:cover;box-shadow:0 2px 10px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.25)}
-.hero{padding-top:62px}
 .flag.sm{position:static;width:22px;height:15px;border-radius:3px;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
 .tile .flag.sm{position:absolute;top:10px;left:10px}
-.lmchip .flag.sm{box-shadow:none}
-.lmchip{margin-bottom:2px;display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 8px;border-radius:999px;background:var(--field);font-size:13px;color:var(--mut)}
+.pill .flag.sm{box-shadow:none}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 14px}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 9px;border-radius:999px;background:var(--field);border:1px solid var(--fb);font-size:13px;font-weight:500;color:var(--fg)}
+.pill .ic{color:var(--acc)}
+.pt{margin-top:2px}
 
 /* stats */
 .tops{display:flex;flex-direction:column;gap:6px}
@@ -133,8 +136,8 @@ h3{margin:18px 0 10px;font-size:12px;font-weight:600;color:var(--mut);text-trans
 .tile{position:relative;flex:0 0 148px;height:188px;border-radius:22px;border:0;padding:12px;overflow:hidden;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;scroll-snap-align:start;isolation:isolate}
 .tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
 .tile::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 45%,rgba(0,0,0,.7))}
-.tile span{font-size:13px;opacity:.9}
-.tile b{display:block;font-size:20px;letter-spacing:-.03em}
+.tile span{font-size:12px;font-weight:600;letter-spacing:.08em;opacity:.85}
+.tile b{display:block;font:600 21px/1.1 var(--serif);letter-spacing:-.02em}
 
 /* editor */
 .ft{font-size:30px;margin-bottom:16px}
@@ -175,7 +178,7 @@ textarea:focus{border-color:var(--acc)}
 #ask .pri,#ask .ghost{min-height:42px;padding:10px 16px;font-size:14px}
 
 .lock{max-width:360px;margin:0 auto;padding:0 20px;height:100%;display:flex;flex-direction:column;justify-content:center}
-.lock h1{margin:0 0 8px;font-size:56px;line-height:1;font-weight:800;letter-spacing:-.06em}
+.lock h1{margin:0 0 10px;font:600 60px/1 var(--serif);letter-spacing:-.035em}
 .lock p{color:var(--mut);margin:0 0 20px}
 .lock input{width:100%;background:var(--field);border:1px solid var(--fb);border-radius:16px;padding:15px 16px;margin:0 0 12px;outline:none;color:var(--fg)}
 .lock input:focus{border-color:var(--acc)}
@@ -198,8 +201,8 @@ textarea:focus{border-color:var(--acc)}
 /* places slider (country / year) */
 .tl .slides{border-radius:24px}
 .tl .tile{flex:0 0 100%;height:210px;border-radius:0;padding:16px 16px 34px;scroll-snap-align:center;scroll-snap-stop:always}
-.tl .tile b{font-size:28px}
-.tl .tile span{font-size:14px}
+.tl .tile b{font-size:30px}
+.tl .tile span{font-size:12.5px}
 .tl .ct{top:12px;bottom:auto;right:12px;left:auto}
 .tl .dots,.lead .dots{bottom:12px}
 /* postcard slider */
@@ -252,3 +255,9 @@ textarea:focus{border-color:var(--acc)}
 .bx.wide{grid-column:span 2}
 .bx.list{padding:8px}
 .bx.bars{padding:14px 12px 10px}
+
+/* image placeholder: country-coloured gradient + a glow + contour lines. Pure CSS (--h = hue), so it costs no bytes per card and shows while the photo loads. */
+.art{background:radial-gradient(circle at 82% 16%,hsl(calc(var(--h) + 28) 75% 60%/.4),transparent 55%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='150'%3E%3Cg fill='none' stroke='white' stroke-opacity='.09' stroke-width='1.4'%3E%3Cpath d='M0 20C60 2 90 38 120 20S180 2 240 20'/%3E%3Cpath d='M0 50C60 32 90 68 120 50S180 32 240 50'/%3E%3Cpath d='M0 80C60 62 90 98 120 80S180 62 240 80'/%3E%3Cpath d='M0 110C60 92 90 128 120 110S180 92 240 110'/%3E%3Cpath d='M0 140C60 122 90 158 120 140S180 122 240 140'/%3E%3C/g%3E%3C/svg%3E") calc(var(--h) * 1px) calc(var(--h) * .6px)/240px 150px,linear-gradient(150deg,hsl(var(--h) 44% 30%),hsl(calc(var(--h) + 50) 50% 12%))}
+.hero{padding-top:70px}
+.hero .ht{max-width:86%}
+.lead .slides img.art{min-height:200px}
