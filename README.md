@@ -47,4 +47,4 @@ The app does contact three public hosts to look things up (all listed in the pag
 OpenFreeMap (tiles of the detailed map, when you zoom in), Wikipedia/Wikimedia (a photo for the place name you open) and
 flagcdn.com (flags). They see those lookups (country codes, place names, the area on screen), nothing else.
 On a metered or slow connection (data saver, 2G/3G, cellular; Chrome/Android only) pictures are requested smaller,
-and on 2G/data saver the detailed map waits until you switch it on with the layers button.
+and the detailed map is only used while the connection is up and not 2G/data saver (it switches itself on and off).

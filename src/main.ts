@@ -19,7 +19,7 @@ import { onThisDay, report, tripLines, WORLD_COUNTRIES } from './stats'
 import { DARK, LIGHT, type Pal } from './theme'
 import type { Visit } from './types'
 import { wikiPhoto } from './wiki'
-import { slow } from './net'
+import { onNetChange, slow } from './net'
 import { flagUrl, fullWorld, META, visitedPieces, worldUrl, type Meta } from './world'
 
 // The map library is a big separate chunk: the lock screen paints without it, and it downloads while you type the passphrase.
@@ -123,7 +123,6 @@ async function start() {
     <div class="rail"><button id="menu" class="glass fab" aria-label="${t('menu')}" aria-haspopup="true">${ic('dots', 22)}</button>
       <div class="glass tog">
         <button id="tg-fog" title="${t('t_dim')}" aria-label="${t('t_dim')}">${ic('fog')}</button>
-        <button id="tg-online" title="${t('t_online')}" aria-label="${t('t_online')}">${ic('layers')}</button>
         <button id="tg-theme" title="${t('t_theme')}" aria-label="${t('t_theme')}"></button>
       </div></div>
     <div id="pop" class="glass" hidden></div><input type="file" id="imf" accept=".travelog,.json" hidden>
@@ -214,8 +213,8 @@ async function start() {
   }
   let idleT = 0
   map.on('idle', () => { clearTimeout(idleT); idleT = window.setTimeout(syncLabels, 100) }) // clusters settle after data changes
-  map.on('load', () => { ready = true; applyPalette(); setSel(selected); refresh(); ensureDetail() })
-  map.on('zoomend', ensureDetail)
+  map.on('load', () => { ready = true; applyPalette(); setSel(selected); refresh(); syncDetail() })
+  map.on('zoomend', syncDetail)
 
   // chunked detail loading is MapLibre's tile streaming; this just tells the user while tiles are still arriving
   let loadT = 0
@@ -250,7 +249,6 @@ async function start() {
   $('#add').onclick = () => edit(blank(map.getCenter()), true)
   $('#menu').onclick = () => { renderMenu(); $('#pop').hidden = !$('#pop').hidden }
   $('#tg-fog').onclick = () => { const on = ls.get('fog') === '0'; ls.set('fog', on ? '1' : '0'); fog.setOn(on); syncLabels(); syncToggles() }
-  $('#tg-online').onclick = () => setOnline(!online())
   $('#tg-theme').onclick = () => setTheme(theme === 'dark' ? 'light' : 'dark')
   document.addEventListener('click', (e) => { if (!(e.target as Element).closest('#pop,#menu')) $('#pop').hidden = true })
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide() })
@@ -317,7 +315,6 @@ function renderHud() {
 function syncToggles() {
   const set = (id: string, on: boolean) => { const b = $(id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)) }
   set('#tg-fog', fogOn())
-  set('#tg-online', online())
   $('#tg-theme').innerHTML = ic(theme === 'dark' ? 'sun' : 'moon')
   $('#tg-theme').setAttribute('aria-pressed', String(theme === 'light'))
 }
@@ -868,20 +865,15 @@ async function doImport(e: Event) {
 }
 
 // ---------- detailed map ----------
-// The bundled map is fully offline. The detailed map (OpenFreeMap tiles) loads by default, but only once you zoom in far enough to need it,
-// and not on a very slow link or with data saver on (the layers button turns it on or off for good).
-const online = () => { const v = ls.get('online'); return v === null ? !slow() : v === 'on' }
+// Automatic. The bundled map is fully offline; the detailed map (OpenFreeMap tiles) is added once you zoom in far enough, while the connection
+// is up and not slow, and removed again when it drops (re-checked whenever the connection changes).
+const online = () => !slow()
 let detailOn = false
-function ensureDetail() {
-  if (!ready || detailOn || !online() || map.getZoom() < 4.8) return
-  detailOn = true; showDetail(map, pal, uiLang)
+function syncDetail() {
+  if (!ready) return
+  if (online()) { if (!detailOn && map.getZoom() >= 4.8) { detailOn = true; showDetail(map, pal, uiLang) } }
+  else if (detailOn) { detailOn = false; hideDetail(map, pal) }
 }
-
-function setOnline(on: boolean) {
-  ls.set('online', on ? 'on' : 'off')
-  detailOn = on && ready
-  if (ready) { if (on) showDetail(map, pal, uiLang); else hideDetail(map, pal) }
-  syncToggles()
-}
+onNetChange(syncDetail)
 
 boot()
