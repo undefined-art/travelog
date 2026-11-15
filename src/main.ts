@@ -659,8 +659,8 @@ function spot(f: ML.MapGeoJSONFeature) {
 }
 
 /** Dots (hidden for long lists, where the counter is enough) and a counter, for a slider made of `n` slides. */
-const sliderUi = (n: number, o: { ct?: boolean; dots?: boolean } = {}) =>
-  n < 2 ? '' : `${o.ct === false ? '' : `<span class="ct">1/${n}</span>`}${o.dots === false || n > 8 ? '' : `<div class="dots">${'<i></i>'.repeat(n)}</div>`}`
+const sliderUi = (n: number) =>
+  n < 2 ? '' : (n > 8 ? `<span class="ct">1/${n}</span>` : `<div class="dots">${'<i></i>'.repeat(n)}</div>`)
 
 function place(v: Visit) {
   setSel(null)
@@ -730,7 +730,7 @@ function slider(el: HTMLElement, o: { full?: boolean; auto?: boolean; on?: (i: n
   // mouse users: arrow buttons and drag (a mouse cannot swipe, and a vertical wheel does not scroll sideways)
   const go = (d: number) => sl.scrollTo({ left: (Math.round(sl.scrollLeft / sl.clientWidth) + d) * sl.clientWidth, behavior: calm ? 'auto' : 'smooth' })
   if (n > 1) {
-    el.insertAdjacentHTML('beforeend', `<button type="button" class="nav prev" aria-label="←">${ic('chev', 18)}</button><button type="button" class="nav next" aria-label="→">${ic('chev', 18)}</button>`)
+    el.insertAdjacentHTML('beforeend', `<button type="button" class="nav prev" aria-label="←">${ic('chevl', 18)}</button><button type="button" class="nav next" aria-label="→">${ic('chevr', 18)}</button>`)
     el.querySelector<HTMLElement>('.prev')!.onclick = () => go(-1)
     el.querySelector<HTMLElement>('.next')!.onclick = () => go(1)
   }
