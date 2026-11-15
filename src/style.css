@@ -167,3 +167,15 @@ textarea:focus{border-color:var(--acc)}
 .lock .err{margin:12px 0 0;color:#ff7a70;min-height:1.4em}
 @keyframes lblin{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* in-app dialogs and toast (replace alert/confirm/prompt) */
+#dlg{position:fixed;inset:0;z-index:8;display:grid;place-items:center;padding:20px}
+.dlg-back{position:absolute;inset:0;background:rgba(0,0,0,.5)}
+.dlg-card{position:relative;width:min(420px,100%);padding:22px 20px 18px;border-radius:26px;background:var(--sheet)}
+.dlg-card>p{margin:0 0 14px;line-height:1.45}
+.dlg-card input{width:100%;background:var(--field);border:1px solid var(--fb);border-radius:14px;padding:14px 16px;margin:0 0 10px;outline:none;color:var(--fg)}
+.dlg-card input:focus{border-color:var(--acc)}
+.dlg-card .err{min-height:1.2em;margin:0 0 10px;color:#ff7a70;font-size:14px}
+.pri.dng{background:#e5534b;color:#fff}
+#toast{position:fixed;z-index:9;left:50%;bottom:calc(100px + var(--sb));max-width:min(440px,calc(100vw - 32px));padding:12px 18px;border-radius:18px;background:var(--sheet);font-size:14px;line-height:1.4;text-align:center;opacity:0;transform:translate(-50%,16px);pointer-events:none;transition:opacity .25s,transform .25s}
+#toast.show{opacity:1;transform:translate(-50%,0)}

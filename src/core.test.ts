@@ -4,7 +4,7 @@ import { index, search, type City } from './cities'
 import { bounds, km, mainBounds, unwrap } from './geo'
 import { META } from './world'
 import { countryName } from './names'
-import { onThisDay, report } from './stats'
+import { onThisDay, report, tripLines } from './stats'
 import type { Visit } from './types'
 
 const sq = { type: 'Feature', properties: { name: 'Sq' }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]], [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]]] } } as any
@@ -69,6 +69,15 @@ describe('stats', () => {
     expect(r.byYear).toEqual({ 2024: 2, 2025: 1 })
   })
   it('on this day', () => expect(onThisDay([v({})], new Date(2026, 4, 1, 23, 30))).toHaveLength(1)) // local 23:30, whatever the time zone
+})
+
+describe('trips', () => {
+  it('groups by trip name, in date order, even for names that are object keys', () => {
+    const vs = [v({ id: '1', trip: 'constructor', date: '2024-02-01' }), v({ id: '2', trip: 'constructor', date: '2024-01-01' }), v({ id: '3', trip: '__proto__', date: '2024-01-01' }), v({ id: '4', trip: '__proto__' }), v({ id: '5' })]
+    const lines = tripLines(vs)
+    expect(lines).toHaveLength(2)
+    expect(lines[0].map((x) => x.id)).toEqual(['2', '1'])
+  })
 })
 
 describe('city search', () => {

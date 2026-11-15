@@ -8,6 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { bounds, mainBounds, unwrap } from '../src/geo.ts'
 
 const require = createRequire(import.meta.url)
+const { default: polylabel } = await import('polylabel')
 const { feature } = require('topojson-client')
 const topo = require('world-atlas/countries-50m.json')
 const ids: Record<string, [string, string, string]> = require('../src/data/countries.json')
@@ -55,7 +56,12 @@ feats.forEach((f: any, i: number) => {
   names.add(name)
   const id = f.id === undefined ? null : String(f.id).padStart(3, '0')
   const [[x0, y0], [x1, y1]] = mainBounds(f)
-  meta.push({ n: name, i, id, iso: id ? ids[id]?.[0] ?? null : null, c: [r3((x0 + x1) / 2), r3((y0 + y1) / 2)], s: r3(x1 - x0), b: bounds(f).map((p) => p.map(r3)) })
+  // label spot = the point deepest inside the biggest polygon (the box centre of a crescent like Chile lies in another country)
+  const parts: Ring[][] = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
+  const box = (p: Ring[]) => { const xs = p[0].map((q) => q[0]), ys = p[0].map((q) => q[1]); return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) }
+  const main = parts.reduce((a, b) => (box(b) > box(a) ? b : a))
+  const [lx, ly] = polylabel(main, 0.05)
+  meta.push({ n: name, i, id, iso: id ? ids[id]?.[0] ?? null : null, c: [r3(lx), r3(ly)], s: r3(x1 - x0), b: bounds(f).map((p) => p.map(r3)) })
 
   const polys: Ring[][] = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
   // one simplification (~1 km) for map AND fog, so the revealed area's edge matches the map's coastline exactly

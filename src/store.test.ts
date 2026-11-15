@@ -72,10 +72,13 @@ describe('backup file', () => {
     expect((await vault.importEnc(newer, 'export-pass'))[0].city).toBe('Newest')
   })
 
-  it('drops malformed places from a foreign file', async () => {
-    const bad = [v({ id: 'ok' }), { ...v({ id: 'x' }), date: '"><img src=x>' }, { ...v({ id: 'y' }), lat: 'north' }] as any
-    const text = await vault.exportEnc(bad, 'export-pass')
-    expect(await vault.checkExport(text, 'export-pass')).toBe(1)
+  it('a foreign file keeps usable places, blanks a hostile date, drops unusable ones; verification counts the file', async () => {
+    const odd = [v({ id: 'ok' }), { ...v({ id: 'x' }), date: '"><img src=x>' }, { ...v({ id: 'y' }), lat: 'north' }] as any
+    const text = await vault.exportEnc(odd, 'export-pass')
+    expect(await vault.checkExport(text, 'export-pass')).toBe(3) // the file is whole, whatever its places contain
+    const got = await vault.importEnc(text, 'export-pass')
+    expect(got.map((x) => x.id).sort()).toEqual(['ok', 'x'])
+    expect(got.find((x) => x.id === 'x')!.date).toBe('') // never HTML
   })
 })
 

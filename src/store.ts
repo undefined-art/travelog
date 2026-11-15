@@ -99,9 +99,9 @@ export async function exportEnc(vs: Visit[], pass: string): Promise<string> {
 const DATE = /^\d{4}-\d\d-\d\d$/
 /** Backup files can come from other people: keep only well-formed places, with plain string fields. */
 function clean(v: any): Visit | null {
-  if (!v || typeof v.id !== 'string' || !DATE.test(v.date) || !Number.isFinite(v.lat) || !Number.isFinite(v.lng)) return null
+  if (!v || typeof v.id !== 'string' || !Number.isFinite(v.lat) || !Number.isFinite(v.lng)) return null
   const s = (x: unknown) => (typeof x === 'string' ? x : '')
-  return { id: v.id, lat: v.lat, lng: v.lng, date: v.date, country: s(v.country), city: s(v.city), note: s(v.note), trip: s(v.trip), updated: Number.isFinite(v.updated) ? v.updated : 0, photos: Array.isArray(v.photos) ? v.photos.filter((p: unknown) => typeof p === 'string') : [] }
+  return { id: v.id, lat: v.lat, lng: v.lng, date: DATE.test(v.date) ? v.date : '', country: s(v.country), city: s(v.city), note: s(v.note), trip: s(v.trip), updated: Number.isFinite(v.updated) ? v.updated : 0, photos: Array.isArray(v.photos) ? v.photos.filter((p: unknown) => typeof p === 'string') : [] }
 }
 
 async function openExport(text: string, pass: string) {
@@ -110,14 +110,14 @@ async function openExport(text: string, pass: string) {
   const k = await deriveKey(pass, unb64(o.salt))
   const raw = JSON.parse(await open(k, o.visits))
   if (!Array.isArray(raw)) throw new Error('Damaged file')
-  return { o, k, visits: raw.map(clean).filter((v): v is Visit => !!v) }
+  return { o, k, count: raw.length, visits: raw.map(clean).filter((v): v is Visit => !!v) }
 }
 
-/** Proves a backup is whole: decrypts the places and every photo (one at a time) and returns the place count. */
+/** Proves a backup is whole: decrypts the places and every photo (one at a time) and returns how many places the file holds. */
 export async function checkExport(text: string, pass: string): Promise<number> {
-  const { o, k, visits } = await openExport(text, pass)
+  const { o, k, count } = await openExport(text, pass)
   for (const p of o.photos) await open(k, p)
-  return visits.length
+  return count // what the file holds; a place with a damaged date is repaired on import, not a reason to call the backup bad
 }
 
 /** Merges a backup in. A place that already exists is only replaced by a newer copy. Returns the resulting places. */

@@ -21,6 +21,13 @@ export function report(vs: Visit[]) {
   }
 }
 
+/** Places grouped by trip name, each group in date order. A Map, because trip names are free text ("constructor", "__proto__" are valid names). */
+export function tripLines(vs: Visit[]): Visit[][] {
+  const g = new Map<string, Visit[]>()
+  for (const v of vs) if (v.trip) { const a = g.get(v.trip); if (a) a.push(v); else g.set(v.trip, [v]) }
+  return [...g.values()].filter((a) => a.length > 1).map((a) => a.sort((x, y) => x.date.localeCompare(y.date)))
+}
+
 /** Visits that happened on today's month-day in an earlier year. */
 export function onThisDay(vs: Visit[], today = new Date()): Visit[] {
   const md = today.toLocaleDateString('sv').slice(5) // local month-day: UTC would be a day off in the evening or morning

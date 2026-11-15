@@ -5,6 +5,7 @@ import './style.css'
 import * as vault from './store'
 import { load as loadCities, norm, regionName, search, type City } from './cities'
 import { autocomplete, esc, rank } from './dom'
+import { askPass, confirmBox, toast } from './dialog'
 import { hideDetail, recolor, showDetail } from './detail'
 import { createFog } from './fog'
 import { ic } from './icons'
@@ -13,7 +14,7 @@ import { gradient, landmark, landmarkIcon } from './landmarks'
 import { countryName, type CName } from './names'
 import { postcard, statsCard, type PostcardStyle } from './postcard'
 import { saveFile } from './share'
-import { onThisDay, report, WORLD_COUNTRIES } from './stats'
+import { onThisDay, report, tripLines, WORLD_COUNTRIES } from './stats'
 import { DARK, LIGHT, type Pal } from './theme'
 import type { Visit } from './types'
 import { wikiPhoto } from './wiki'
@@ -45,8 +46,9 @@ let fog: ReturnType<typeof createFog>
 let year: string | null = null
 let cleanup: (() => void) | null = null
 let opener: Element | null = null
-let counts: Record<string, number> = {}
+let counts = new Map<string, number>()
 let fogTok = 0
+let labelPx = 11 // current label font size (px), also used to estimate label boxes
 let ready = false // the map style (its world file is a download) has finished loading: style changes before that throw
 let selected: string | null = null
 
@@ -73,6 +75,7 @@ function applyPalette() {
   p('routes', 'line-color', pal.routes); p('pins-halo', 'circle-color', pal.acc); p('pins', 'circle-stroke-color', pal.acc)
   for (const id of clusterImgs) map.removeImage(id) // redrawn on demand with the new palette
   clusterImgs.clear()
+  p('hov-fill', 'fill-color', pal.acc); p('hov-line', 'line-color', pal.acc); p('hov-pt', 'circle-color', pal.acc); p('hov-pt', 'circle-stroke-color', pal.acc)
   for (const id of ['sel-fill', 'sel-glow', 'sel-line']) p(id, id === 'sel-fill' ? 'fill-color' : 'line-color', pal.acc)
   fog.setColors({ veil: pal.fog, grain: pal.mist, rim: pal.acc })
   recolor(map, pal, uiLang, online())
@@ -97,7 +100,7 @@ async function boot() {
     } catch (x) { $('#err').textContent = (x as Error).message === 'Wrong passphrase' ? t('wrong') : (x as Error).message; return }
     navigator.storage?.persist?.() // ask the browser not to evict the vault under storage pressure
     await startSafe()
-    if (skipped) alert(t('a_skipped', { n: skipped }))
+    if (skipped) toast(t('a_skipped', { n: skipped }))
   }
 }
 
@@ -141,18 +144,22 @@ async function start() {
         c: { type: 'geojson', data: worldUrl(), promoteId: 'name' }, // a URL: the worker downloads and parses it, the main thread never holds a copy
         v: { type: 'geojson', data: pins(), cluster: true, clusterRadius: 38, clusterMaxZoom: 6 },
         r: { type: 'geojson', data: routes() },
+        h: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }, // the town / landmark under the cursor
       },
       layers: [
         { id: 'bg', type: 'background', paint: { 'background-color': pal.bg } },
         { id: 'land', type: 'fill', source: 'c', paint: { 'fill-color': pal.land } },
         { id: 'seen', type: 'fill', source: 'c', paint: { 'fill-color': pal.acc, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, VIS, 7, ['*', VIS, 0.12]] } },
         { id: 'line', type: 'line', source: 'c', paint: { 'line-color': pal.bg, 'line-width': 0.6 } },
+        { id: 'hov-fill', type: 'fill', source: 'c', filter: nul, paint: { 'fill-color': pal.acc, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 4.5, 0.2, 7, 0] } },
+        { id: 'hov-line', type: 'line', source: 'c', filter: nul, paint: { 'line-color': pal.acc, 'line-width': 1.6, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 5, 0.9, 8, 0] } },
         { id: 'sel-fill', type: 'fill', source: 'c', filter: nul, paint: { 'fill-color': pal.acc, 'fill-opacity': 0.2 } },
         { id: 'sel-glow', type: 'line', source: 'c', filter: nul, paint: { 'line-color': pal.acc, 'line-width': 9, 'line-blur': 7, 'line-opacity': 0.55 } },
         { id: 'sel-line', type: 'line', source: 'c', filter: nul, paint: { 'line-color': pal.acc, 'line-width': 2.2 } },
         { id: 'routes', type: 'line', source: 'r', paint: { 'line-color': pal.routes, 'line-width': 1.6, 'line-opacity': 0.85, 'line-dasharray': [2, 2] } },
         { id: 'clusters', type: 'symbol', source: 'v', filter: ['has', 'point_count'], layout: { 'icon-image': ['concat', 'cl-', ['to-string', ['get', 'point_count']]], 'icon-allow-overlap': true, 'icon-ignore-placement': true } },
         { id: 'pins-halo', type: 'circle', source: 'v', filter: ['!', ['has', 'point_count']], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 9, 8, 14, 14, 18], 'circle-color': pal.acc, 'circle-opacity': 0.3, 'circle-blur': 0.6 } },
+        { id: 'hov-pt', type: 'circle', source: 'h', paint: { 'circle-radius': 12, 'circle-color': pal.acc, 'circle-opacity': 0.3, 'circle-stroke-color': pal.acc, 'circle-stroke-width': 2 } },
         { id: 'pins', type: 'circle', source: 'v', filter: ['!', ['has', 'point_count']], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 4.5, 8, 6.5, 14, 9], 'circle-color': '#fff', 'circle-stroke-color': pal.acc, 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 1, 2.5, 14, 4] } },
       ],
     },
@@ -169,7 +176,7 @@ async function start() {
   let lfLast = 0
   const lf = () => { // label size in 0.5px steps: no per-frame text reflow while zooming
     const v = Math.round(Math.min(15, 8 + map.getZoom() * 1.7) * 2) / 2
-    if (v !== lfLast) { lfLast = v; app.style.setProperty('--lf', `${v}px`) }
+    if (v !== lfLast) { lfLast = v; labelPx = v; app.style.setProperty('--lf', `${v}px`) }
   }
   map.on('zoom', lf); lf()
 
@@ -196,9 +203,7 @@ async function start() {
     const pin = map.queryRenderedFeatures(e.point, { layers: ['pins'] })[0]
     const v = pin && visits.find((x) => x.id === pin.properties!.id)
     if (v) return place(v)
-    const spotF = map.queryRenderedFeatures([[e.point.x - 16, e.point.y - 16], [e.point.x + 16, e.point.y + 16]], { layers: TAP.filter((id) => map.getLayer(id)) }).filter((f) => f.properties?.name)
-      .map((f) => ({ f, d: Math.hypot(map.project((f.geometry as GeoJSON.Point).coordinates as [number, number]).x - e.point.x, map.project((f.geometry as GeoJSON.Point).coordinates as [number, number]).y - e.point.y) }))
-      .sort((a, b) => a.d - b.d)[0]?.f // the one nearest the finger, not just the first hit
+    const spotF = spotAt(e.point)
     if (spotF) return spot(spotF)
     hide() // empty land or sea: only dismisses; countries open from their name label
   })
@@ -216,19 +221,28 @@ async function start() {
   map.on('dataloading', (e: any) => { if (e.sourceId === 'om' && !loadT) loadT = window.setTimeout(() => { $('#load').hidden = false }, 350) })
   map.on('idle', () => { clearTimeout(loadT); loadT = 0; $('#load').hidden = true })
 
-  // desktop: name of the country under the cursor (never while panning)
+  // desktop: whatever is under the cursor lights up (country, town or landmark) and gets a name tag. Never while panning.
   let hovRaf = 0
+  const clearHover = () => { $('#hov').hidden = true; if (ready) setHover('', null) }
   addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse' || hovRaf) return
     hovRaf = requestAnimationFrame(() => {
       hovRaf = 0
-      const h = $('#hov'), r = map.getContainer().getBoundingClientRect()
-      const over = (e.target as Element).closest?.('.glass,.fab,.lbl')
-      const f = over || map.isMoving() ? undefined : map.queryRenderedFeatures([e.clientX - r.left, e.clientY - r.top], { layers: ['land'] })[0]
-      h.hidden = !f
-      if (f) { h.textContent = byName.get(String(f.properties!.name))?.nm.native ?? String(f.properties!.name); h.style.transform = `translate(${e.clientX + 16}px,${e.clientY + 16}px)` }
+      if (!ready) return
+      if ((e.target as Element).closest?.('.glass,.fab,.lbl') || map.isMoving()) return clearHover()
+      const r = map.getContainer().getBoundingClientRect()
+      const p = { x: e.clientX - r.left, y: e.clientY - r.top }
+      const spotF = spotAt(p)
+      const land = spotF ? undefined : map.queryRenderedFeatures([p.x, p.y], { layers: ['land'] })[0]
+      const country = land ? String(land.properties!.name) : ''
+      const text = spotF ? String(spotF.properties!.name) : country ? byName.get(country)?.nm.native ?? country : ''
+      setHover(country, spotF ? ((spotF.geometry as GeoJSON.Point).coordinates as [number, number]) : null)
+      const h = $('#hov')
+      h.hidden = !text
+      if (text) { h.textContent = text; h.style.transform = `translate(${e.clientX + 16}px,${e.clientY + 16}px)` }
     })
   }, { passive: true })
+  document.addEventListener('pointerleave', clearHover)
 
   $('#stat').onclick = statsView
   $('#add').onclick = () => edit(blank(map.getCenter()), true)
@@ -260,23 +274,19 @@ const pins = () => ({
   features: shown().map((v) => ({ type: 'Feature' as const, properties: { id: v.id }, geometry: { type: 'Point' as const, coordinates: [v.lng, v.lat] } })),
 })
 /** Places that share a trip are joined in date order. */
-const routes = () => {
-  const g: Record<string, Visit[]> = {}
-  for (const v of shown()) if (v.trip) (g[v.trip] ??= []).push(v)
-  return {
-    type: 'FeatureCollection' as const,
-    features: Object.values(g).filter((a) => a.length > 1).map((a) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: a.sort(byDate).map((v) => [v.lng, v.lat]) } })),
-  }
-}
+const routes = () => ({
+  type: 'FeatureCollection' as const,
+  features: tripLines(shown()).map((a) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: a.map((v) => [v.lng, v.lat]) } })),
+})
 
 function refresh() {
   if (!ready) return // style still loading; the load event refreshes
   ;(map.getSource('v') as ML.GeoJSONSource).setData(pins() as any)
   ;(map.getSource('r') as ML.GeoJSONSource).setData(routes() as any)
   map.removeFeatureState({ source: 'c' })
-  counts = {}
-  for (const v of shown()) if (v.country) counts[v.country] = (counts[v.country] ?? 0) + 1
-  for (const [id, c] of Object.entries(counts)) map.setFeatureState({ source: 'c', id }, { n: c })
+  counts = new Map()
+  for (const v of shown()) if (v.country) counts.set(v.country, (counts.get(v.country) ?? 0) + 1)
+  for (const [id, c] of counts) map.setFeatureState({ source: 'c', id }, { n: c })
   syncLabels()
   fog.setPlaces(visits.map((v) => [v.lng, v.lat]))
   const my = ++fogTok // only the visited countries' outlines are fetched, and only a still-current answer is used
@@ -375,16 +385,34 @@ function makeLabel(c: C) {
   return { m: new maplibregl.Marker({ element: el }).setLngLat(c.center).addTo(map), el, t: 0 }
 }
 
-/** Labels only for countries big enough on screen to read; visited ones are bright, the rest dim. */
+/** Rough size of a label in px (native name, plus the small familiar name under it). */
+function labelSize(c: C) {
+  const fs = labelPx, nm = c.nm
+  const same = norm(nm.std) === norm(nm.native)
+  const w = Math.max(nm.native.length * fs * (nm.spaced ? 0.98 : 0.62), same ? 0 : nm.std.length * fs * 0.37) + 4
+  return { w, h: fs * 1.25 + (same ? 0 : fs * 0.8 + 2) }
+}
+
+/** Labels only for countries big enough to read. Bigger (and visited) ones are placed first; a label that would be cut off
+ *  by the screen edge or would overlap one already placed is left out until there is room (zoom in). */
 function syncLabels() {
   const z = map.getZoom(), bb = map.getBounds(), pxPerDeg = (512 * 2 ** z) / 360
+  const box = map.getContainer(), W = box.clientWidth, H = box.clientHeight
   const want = new Set<string>()
   // a label hiding under a cluster badge is just noise: skip it until the cluster splits
   const badges = map.getLayer('clusters') ? map.queryRenderedFeatures({ layers: ['clusters'] }).map((f) => map.project((f.geometry as GeoJSON.Point).coordinates as [number, number])) : []
-  for (const c of countries) {
-    const v = !!counts[c.name]
-    if (c.span * pxPerDeg < (v ? 45 : 110) || !bb.contains(c.center)) continue
-    if (badges.length) { const q = map.project(c.center); if (badges.some((b) => Math.hypot(b.x - q.x, b.y - q.y) < 40)) continue }
+  const weight = (c: C) => (counts.has(c.name) ? 1e4 : 0) + c.span
+  const placed: [number, number, number, number][] = []
+  const cand = countries.filter((c) => c.span * pxPerDeg >= (counts.has(c.name) ? 45 : 110) && bb.contains(c.center)).sort((a, b) => weight(b) - weight(a))
+  for (const c of cand) {
+    const v = counts.has(c.name)
+    const q = map.project(c.center)
+    if (badges.some((b) => Math.hypot(b.x - q.x, b.y - q.y) < 40)) continue
+    const { w, h } = labelSize(c)
+    const r: [number, number, number, number] = [q.x - w / 2, q.y - h / 2, q.x + w / 2, q.y + h / 2]
+    if (r[0] < 8 || r[1] < 72 || r[2] > W - 8 || r[3] > H - 8) continue // would be cut off by the edge (72 px keeps clear of the top panels)
+    if (placed.some((p) => r[0] < p[2] + 6 && r[2] > p[0] - 6 && r[1] < p[3] + 4 && r[3] > p[1] - 4)) continue
+    placed.push(r)
     want.add(c.name)
     let e = marks.get(c.name)
     if (!e) { e = makeLabel(c); marks.set(c.name, e) }
@@ -397,6 +425,31 @@ function syncLabels() {
     e.el.classList.add('out') // fade out instead of popping out of existence
     e.t = window.setTimeout(() => { e.m.remove(); marks.delete(k) }, 260)
   }
+}
+
+// ---------- hover highlight ----------
+let hovCountry = '', hovKey = ''
+function setHover(country: string, pt: [number, number] | null) {
+  if (country !== hovCountry) {
+    hovCountry = country
+    const f: any = ['==', ['get', 'name'], country]
+    map.setFilter('hov-fill', f); map.setFilter('hov-line', f)
+  }
+  const key = pt ? pt.join() : ''
+  if (key !== hovKey) {
+    hovKey = key
+    ;(map.getSource('h') as ML.GeoJSONSource).setData({ type: 'FeatureCollection', features: pt ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: pt } }] : [] } as any)
+  }
+}
+
+/** The town or landmark nearest to a screen point (within ~16 px), if the detailed map is showing any. */
+function spotAt(p: { x: number; y: number }) {
+  const layers = TAP.filter((id) => map.getLayer(id))
+  if (!layers.length) return undefined
+  return map.queryRenderedFeatures([[p.x - 16, p.y - 16], [p.x + 16, p.y + 16]], { layers })
+    .filter((f) => f.properties?.name)
+    .map((f) => { const q = map.project((f.geometry as GeoJSON.Point).coordinates as [number, number]); return { f, d: Math.hypot(q.x - p.x, q.y - p.y) } })
+    .sort((a, b) => a.d - b.d)[0]?.f
 }
 
 function setSel(name: string | null) {
@@ -464,7 +517,7 @@ async function shrink(f: File): Promise<{ full: string; thumb: string } | null> 
     const r = { full: scaled(b, b.width, b.height, 1280, 0.8), thumb: scaled(b, b.width, b.height, 360, 0.75) }
     b.close()
     return r
-  } catch { alert(t('a_photo')); return null }
+  } catch { toast(t('a_photo')); return null }
 }
 
 // ---------- sheet ----------
@@ -666,19 +719,11 @@ function edit(v: Visit, isNew: boolean) {
     refresh(); place(nv)
   }
   if (!isNew) $('#dl').onclick = async () => {
-    if (!confirm(t('c_delete'))) return
+    if (!(await confirmBox(t('c_delete'), t('del'), true))) return
     await vault.remove(v.id); await vault.removePhotos(v.photos)
     visits = visits.filter((x) => x.id !== v.id); refresh(); hide()
   }
   if (isNew) f('city').focus()
-}
-
-/** A new passphrase is asked twice: one typo must not lock the vault or make a backup unreadable. */
-function askNew(first: string): string | null {
-  const a = prompt(first)
-  if (!a) return null
-  if (prompt(t('p_again')) !== a) { alert(t('a_mismatch')); return null }
-  return a
 }
 
 // ---------- settings menu (the things you rarely need) ----------
@@ -690,38 +735,41 @@ function renderMenu() {
   $('#ex').onclick = doExport
   $('#im').onclick = () => $('#imf').click()
   $('#ky').onclick = async () => {
-    const p = askNew(t('p_new'))
+    const p = await askPass({ title: t('p_new'), again: true, min: 8 })
     if (!p) return
-    if (p.length < 8) return void alert(t('a_short'))
-    await vault.rekey(p); alert(t('a_changed'))
+    await vault.rekey(p); toast(t('a_changed'))
   }
   $('#lk').onclick = () => location.reload() // drops the in-memory key
-  $('#wp').onclick = async () => { if (confirm(t('c_erase'))) { await vault.wipe(); location.reload() } }
+  $('#wp').onclick = async () => { if (await confirmBox(t('c_erase'), t('m_erase'), true)) { await vault.wipe(); location.reload() } }
+  $('#pop').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('#pop').hidden = true })) // the menu closes when you pick something
 }
 
 async function doExport() {
-  const pass = askNew(t('p_export'))
+  const pass = await askPass({ title: t('p_export'), again: true })
   if (!pass) return
-  const text = await vault.exportEnc(visits, pass)
-  // read the whole backup back (places and every photo) before trusting it
-  if ((await vault.checkExport(text, pass).catch(() => -1)) !== visits.length) return void alert(t('a_verify'))
-  await saveFile(new Blob([text], { type: 'application/json' }), `travelog-${today()}.travelog`)
-  ls.set('lastExport', String(Date.now())); refresh()
-  alert(t('a_exported', { n: visits.length }))
+  try {
+    const text = await vault.exportEnc(visits, pass)
+    // read the whole backup back (places and every photo) before trusting it
+    if ((await vault.checkExport(text, pass).catch(() => -1)) !== visits.length) return void toast(t('a_verify'))
+    await saveFile(new Blob([text], { type: 'application/json' }), `travelog-${today()}.travelog`)
+    ls.set('lastExport', String(Date.now())); refresh()
+    toast(t('a_exported', { n: visits.length }))
+  } catch { toast(t('a_exportfail')) }
 }
 
 async function doImport(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
-  const pass = file && prompt(t('p_import'))
   input.value = ''
-  if (!file || !pass) return
+  if (!file) return
+  const pass = await askPass({ title: t('p_import') })
+  if (!pass) return
   try {
     const incoming = await vault.importEnc(await file.text(), pass)
     const ids = new Set(incoming.map((v) => v.id))
     visits = [...visits.filter((v) => !ids.has(v.id)), ...incoming]
-    refresh(); alert(t('a_imported', { n: incoming.length }))
-  } catch { alert(t('a_badfile')) }
+    refresh(); toast(t('a_imported', { n: incoming.length }))
+  } catch { toast(t('a_badfile')) }
 }
 
 // ---------- online map and photos (opt-in) ----------

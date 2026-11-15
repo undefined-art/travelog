@@ -23,5 +23,6 @@ export async function saveFile(blob: Blob, name: string) {
     try { return void (await navigator.share({ files: [file] })) } catch (e) { if ((e as Error).name === 'AbortError') return }
   }
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name })
-  a.click(); URL.revokeObjectURL(a.href)
+  document.body.append(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000) // revoking at once can cancel the download
 }
