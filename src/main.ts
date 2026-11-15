@@ -13,7 +13,7 @@ import { ic } from './icons'
 import { t, tn } from './i18n'
 import { landmark } from './landmarks'
 import { countryName, type CName } from './names'
-import { fileExt, MAX_PHOTOS, POSTCARD_STYLES, postcard, statsCard, type PostcardStyle } from './postcard'
+import { fileExt, MAX_PHOTOS, miniMap, POSTCARD_STYLES, postcard, statsCard, type PostcardStyle } from './postcard'
 import { saveFile } from './share'
 import { onThisDay, report, tripLines, WORLD_COUNTRIES } from './stats'
 import { DARK, LIGHT, type Pal } from './theme'
@@ -571,18 +571,26 @@ const bindTiles = (s: HTMLElement) => {
 function statsView() {
   setSel(null); year = null; refresh()
   const r = report(visits)
-  const ys = Object.entries(r.byYear).sort()
-  const max = Math.max(1, ...ys.map(([, n]) => n))
+  const ys = Object.keys(r.byYear).sort().reverse()
   const top = topCountries(visits)
-  const stat = (n: string | number, l: string) => `<div><b>${n}</b><span>${l}</span></div>`
-  const s = sheet(`<div class="m-head"><div class="m-num"><b>${r.countries}</b><span>/ ${WORLD_COUNTRIES}</span></div><p>${r.pct}% ${t('explored')}</p><div class="m-bar"><i style="width:${Math.max(r.pct, r.countries ? 1.5 : 0)}%"></i></div></div>
-    ${visits.length ? `<div class="m-grid">${stat(visits.length, t('places'))}${stat(r.cities, t('cities'))}${stat(r.km.toLocaleString('en'), t('distance'))}${stat(r.laps, t('laps'))}</div>` : `<p class="sub">${t('hint')}</p>`}
-    ${top.length ? `<h3>${t('top')}</h3><ul class="m-list">${top.map(([c, n]) => `<li><button data-c="${esc(c)}">${flag(flagOf(c), 'flag sm')}<b>${esc(c)}</b><span>${n}</span><i style="--w:${(n / top[0][1]) * 100}"></i></button></li>`).join('')}</ul>` : ''}
-    ${ys.length ? `<h3>${t('years')}</h3><div class="m-years">${ys.map(([y, n]) => `<button data-y="${y}" aria-label="${y}: ${n}"><em>${n}</em><i style="height:${Math.max(6, (n / max) * 64)}px"></i><small>${y}</small></button>`).join('')}</div>` : ''}
-    ${visits.length ? `<button class="m-share" id="sh">${ic('share', 16)}${t('share')}</button>` : ''}`, t('stats'))
+  const m = (cls: string, icon: string, n: string | number, l: string) => `<div class="mt ${cls}"><span class="mi">${ic(icon, 16)}</span><b>${n}</b><span>${l}</span></div>`
+  const s = sheet(`<div class="sx-map"><canvas width="1100" height="550" aria-hidden="true"></canvas>
+      <div class="sx-cap"><b>${r.countries}</b><span>/ ${WORLD_COUNTRIES} ${tn('country', WORLD_COUNTRIES)}</span><em>${r.pct}% ${t('explored')}</em></div></div>
+    ${visits.length ? `<div class="mts">${m('a', 'pin', visits.length, t('places'))}${m('b', 'globe', r.cities, t('cities'))}${m('c', 'trip', r.km.toLocaleString('en'), t('distance'))}</div>
+      <p class="sx-laps">${r.laps} ${t('laps')}</p>` : `<p class="sub">${t('hint')}</p>`}
+    ${ys.length ? `<h3>${t('years')}</h3><div class="yrs"><button class="yr on">${t('all')}</button>${ys.map((y) => `<button class="yr" data-y="${y}">${y}</button>`).join('')}</div>` : ''}
+    ${top.length ? `<h3>${t('top')}</h3><div class="fl">${top.map(([c, n]) => `<button class="fc" data-c="${esc(c)}">${flag(flagOf(c), 'flag md')}<b>${esc(c)}</b><span>${n} ${tn('place', n)}</span></button>`).join('')}</div>` : ''}
+    ${visits.length ? `<button class="ghost wide sx-share" id="sh">${ic('share', 18)}${t('share')}</button>` : ''}`, t('stats'))
   s.querySelectorAll<HTMLButtonElement>('[data-y]').forEach((b) => (b.onclick = () => yearView(b.dataset.y!)))
   s.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => (b.onclick = () => focusCountry(b.dataset.c!)))
   if (visits.length) $('#sh').onclick = () => shareStats(null)
+  // the little world map: drawn from the same outlines as the big one, once they are here
+  const cv = s.querySelector<HTMLCanvasElement>('.sx-map canvas')!
+  void fullWorld().then((w) => {
+    if (!cv.isConnected) return
+    miniMap(cv, { feats: w.features, names: w.features.map((f) => f.properties.name), visited: new Set(visits.map((v) => v.country)), pins: visits.map((v) => [v.lng, v.lat] as [number, number]) })
+    cv.classList.add('ready')
+  }).catch(() => { /* the numbers still show */ })
 }
 /** The countries you logged most places in (up to 5). */
 function topCountries(vs: Visit[]): [string, number][] {
@@ -640,7 +648,8 @@ function spot(f: ML.MapGeoJSONFeature) {
   const isSight = String(f.layer.id).startsWith('om-sight')
   const kind = isSight ? t('lm') : t('k_' + String(f.properties!.class))
   const s = sheet(`${hero(ctry, { title: name, sub: [kind, ctry].filter(Boolean).join(' · '), q: `${name} ${ctry}`, cap: false })}
-    <div class="row"><button class="pri wide" id="np">${ic('plus', 18)}${t('add_here')}</button></div>`, name)
+    <ul class="facts">${factRow(isSight ? 'photo' : 'pin', kind, ctry)}${factRow('globe', coords(lat, lng))}</ul>
+    <button class="pri wide" id="np">${ic('plus', 18)}${t('add_here')}</button>`, name)
   wikiHydrate(s)
   lift([lng, lat])
   $('#np').onclick = () => edit({ ...blank({ lng, lat }, ctry), city: name }, true)
@@ -650,39 +659,57 @@ function spot(f: ML.MapGeoJSONFeature) {
 const sliderUi = (n: number) =>
   n < 2 ? '' : (n > 8 ? `<span class="ct">1/${n}</span>` : `<div class="dots">${'<i></i>'.repeat(n)}</div>`)
 
+/** One row of facts in a place card: an icon, the main text and a quiet second line. */
+const factRow = (icon: string, main: string, sub = '') => `<li><span class="fi">${ic(icon, 18)}</span><span class="ft2"><b>${esc(main)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></li>`
+const longDate = (d: string) => { const x = new Date(d + 'T00:00:00'); return isNaN(+x) ? d : x.toLocaleDateString(ui, { day: 'numeric', month: 'long', year: 'numeric' }) }
+const coords = (lat: number, lng: number) => `${Math.abs(lat).toFixed(3)}° ${lat < 0 ? 'S' : 'N'}, ${Math.abs(lng).toFixed(3)}° ${lng < 0 ? 'W' : 'E'}`
+
 function place(v: Visit) {
   setSel(null)
-  const sub = [v.country, v.date, v.trip].filter(Boolean).join(' · ')
   const hue = landmark(v.country).hue
-  const meta = `<p class="meta">${flag(flagOf(v.country), 'flag sm')}<span>${esc(sub)}</span></p>`
   const slides = `<div class="slider lead"><div class="slides" tabindex="0" aria-label="${t('photos')}">${v.photos.map((p) => `<img class="art" style="--h:${hue}" data-p="${esc(p)}" alt="">`).join('')}</div>${sliderUi(v.photos.length)}</div>`
-  const s = sheet(`${v.photos.length ? `${slides}<h2 class="pt">${esc(v.city)}</h2>${meta}` : hero(v.country, { title: v.city, sub: [v.date, v.trip].filter(Boolean).join(' · '), q: `${v.city} ${v.country}`, cap: false })}
-    ${v.note ? `<p class="note">${esc(v.note)}</p>` : ''}
-    <div class="pcb"><h3>${t('postcard')}</h3><div class="slider pc"><div class="slides" tabindex="0" aria-label="${t('postcard')}">${POSTCARD_STYLES.map((k) => `<div class="pcv busy"><img alt=""><span class="spin"></span></div>`).join('')}</div>
-      <div class="pcn"><b>${t('s_' + POSTCARD_STYLES[0])}</b><div class="dots">${'<i></i>'.repeat(POSTCARD_STYLES.length)}</div></div></div></div>
-    <div class="row sp"><button class="ghost" id="ed">${t('edit')}</button><i></i><button class="pri" id="pcs">${ic('share', 18)}${t('share')}</button></div>`, v.city)
+  const head = v.photos.length
+    ? `${slides}<h2 class="pt">${esc(v.city)}</h2><p class="meta">${flag(flagOf(v.country), 'flag sm')}<span>${esc(v.country)}</span></p>`
+    : hero(v.country, { title: v.city, sub: v.country, q: `${v.city} ${v.country}`, cap: false })
+  const s = sheet(`${head}
+    <div class="acts"><button class="act" id="a-pc">${ic('card', 20)}<span>${t('postcard')}</span></button><button class="act" id="a-map">${ic('pin', 20)}<span>${t('on_map')}</span></button><button class="act" id="ed">${ic('edit', 20)}<span>${t('edit')}</span></button></div>
+    <ul class="facts">${v.date ? factRow('cal', longDate(v.date)) : ''}${v.trip ? factRow('trip', v.trip) : ''}${factRow('pin', coords(v.lat, v.lng), v.country)}</ul>
+    ${v.note ? `<blockquote class="note">${esc(v.note)}</blockquote>` : ''}
+    <div class="pcb" hidden><div class="slider pc"><div class="slides" tabindex="0" aria-label="${t('postcard')}">${POSTCARD_STYLES.map(() => `<div class="pcv busy"><img alt=""><span class="spin"></span></div>`).join('')}</div>
+      <div class="pcn"><b>${t('s_' + POSTCARD_STYLES[0])}</b><div class="dots">${'<i></i>'.repeat(POSTCARD_STYLES.length)}</div></div></div>
+      <button class="pri wide" id="pcs">${ic('share', 18)}${t('share')}</button></div>`, v.city)
   hydrate(s)
   wikiHydrate(s)
   lift([v.lng, v.lat], 9) // a tapped place opens at city level, where the detailed map takes over
   $('#ed').onclick = () => edit(v, false)
+  $('#a-map').onclick = () => map.easeTo({ center: [v.lng, v.lat], zoom: Math.max(map.getZoom(), 12), duration: calm ? 0 : 700 })
   const stops: (() => void)[] = []
   const ph = s.querySelector<HTMLElement>('.slider.lead')
   if (ph && v.photos.length > 1) stops.push(slider(ph, { full: true }))
-  // postcards: one picture per style, rendered one after the other; the one on screen is the file that gets saved
-  const iso = flagOf(v.country), imgs = [...s.querySelectorAll<HTMLImageElement>('.pcv img')], label = s.querySelector('.pcn b')!
+  // postcards are made when you open the section: one picture per style, one after the other; the one on screen is the file that gets saved
+  const iso = flagOf(v.country), pcb = s.querySelector<HTMLElement>('.pcb')!
+  const imgs = [...s.querySelectorAll<HTMLImageElement>('.pcv img')], label = s.querySelector('.pcn b')!
   const blobs: (Blob | undefined)[] = [], urls: string[] = []
-  let at = 0, alive = true
-  stops.push(slider(s.querySelector<HTMLElement>('.slider.pc')!, { on: (i) => { at = i; label.textContent = t('s_' + POSTCARD_STYLES[i]) } }))
-  const srcs = Promise.all(v.photos.slice(0, MAX_PHOTOS).map(photoSrc)).then((a) => a.filter((p): p is string => !!p))
-  void (async () => {
-    for (let i = 0; i < POSTCARD_STYLES.length && alive; i++) {
-      try {
-        const b = await postcard(v, await srcs, POSTCARD_STYLES[i], iso ? flagUrl(iso, 320) : undefined)
-        if (!alive) return
-        blobs[i] = b; imgs[i].src = urls[i] = URL.createObjectURL(b); imgs[i].parentElement!.classList.remove('busy')
-      } catch { if (alive) { toast(t('a_photo')); return } }
-    }
-  })()
+  let at = 0, alive = true, started = false
+  const start = () => {
+    started = true
+    stops.push(slider(s.querySelector<HTMLElement>('.slider.pc')!, { on: (i) => { at = i; label.textContent = t('s_' + POSTCARD_STYLES[i]) } }))
+    const srcs = Promise.all(v.photos.slice(0, MAX_PHOTOS).map(photoSrc)).then((a) => a.filter((p): p is string => !!p))
+    void (async () => {
+      for (let i = 0; i < POSTCARD_STYLES.length && alive; i++) {
+        try {
+          const b = await postcard(v, await srcs, POSTCARD_STYLES[i], iso ? flagUrl(iso, 320) : undefined)
+          if (!alive) return
+          blobs[i] = b; imgs[i].src = urls[i] = URL.createObjectURL(b); imgs[i].parentElement!.classList.remove('busy')
+        } catch { if (alive) { toast(t('a_photo')); return } }
+      }
+    })()
+  }
+  $('#a-pc').onclick = () => {
+    pcb.hidden = !pcb.hidden
+    $('#a-pc').classList.toggle('on', !pcb.hidden)
+    if (!pcb.hidden) { if (!started) start(); pcb.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' }) }
+  }
   $('#pcs').onclick = () => { const b = blobs[at]; if (b) void saveFile(b, `postcard-${v.city.replace(/[^\p{L}\p{N}]+/gu, '-')}-${POSTCARD_STYLES[at]}.${fileExt(b)}`) }
   const prevCleanup = cleanup
   cleanup = () => { alive = false; urls.forEach((u) => URL.revokeObjectURL(u)); stops.forEach((f) => f()); prevCleanup?.() }

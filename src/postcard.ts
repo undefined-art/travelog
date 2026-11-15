@@ -212,10 +212,42 @@ export async function postcard(v: Visit, photoSrcs: string[], style: PostcardSty
   return encode(c)
 }
 
-export interface StatsCardInput {
+export interface MapInput {
+  feats: { geometry: { type: string; coordinates: any } }[]; visited: Set<string>; names: string[]; pins: [number, number][]
+}
+
+/** The world (equirectangular, lat 84..-58) with visited countries lit and the places pinned, inside a rounded rectangle. */
+function drawMap(x: Ctx, s: MapInput, mx: number, my: number, mw: number, mh: number, r: number, bg = 'rgba(255,255,255,.03)') {
+  const px = (lng: number) => mx + ((lng + 180) / 360) * mw, py = (lat: number) => my + ((84 - lat) / 142) * mh
+  x.save(); x.beginPath(); x.roundRect(mx, my, mw, mh, r); x.clip()
+  x.fillStyle = bg; x.fillRect(mx, my, mw, mh)
+  x.strokeStyle = 'rgba(255,255,255,.05)'; x.lineWidth = 1 // graticule
+  for (let lng = -150; lng < 180; lng += 30) { x.beginPath(); x.moveTo(px(lng), my); x.lineTo(px(lng), my + mh); x.stroke() }
+  for (let lat = -30; lat < 84; lat += 30) { x.beginPath(); x.moveTo(mx, py(lat)); x.lineTo(mx + mw, py(lat)); x.stroke() }
+  const draw = (lit: boolean) => s.feats.forEach((f, i) => {
+    if (s.visited.has(s.names[i]) !== lit) return
+    const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
+    x.beginPath()
+    for (const p of polys) for (const ring of p) { ring.forEach((pt: number[], k: number) => (k ? x.lineTo(px(pt[0]), py(pt[1])) : x.moveTo(px(pt[0]), py(pt[1])))); x.closePath() }
+    x.fill('evenodd')
+  })
+  x.fillStyle = '#2a303b'; draw(false)
+  x.shadowColor = 'rgba(255,180,84,.55)'; x.shadowBlur = mw / 60; x.fillStyle = '#ffb454'; draw(true); x.shadowBlur = 0
+  const u = mw / 200
+  for (const [lng, lat] of s.pins) { x.fillStyle = '#fff'; x.beginPath(); x.arc(px(lng), py(lat), u, 0, 7); x.fill(); x.strokeStyle = 'rgba(255,180,84,.9)'; x.lineWidth = u * 0.4; x.beginPath(); x.arc(px(lng), py(lat), u * 1.8, 0, 7); x.stroke() }
+  x.restore()
+}
+
+/** Draws the small map shown in the stats card into an existing canvas. */
+export function miniMap(c: HTMLCanvasElement, s: MapInput) {
+  const x = c.getContext('2d')!
+  x.clearRect(0, 0, c.width, c.height)
+  drawMap(x, s, 0, 0, c.width, c.height, 0, 'rgba(0,0,0,0)')
+}
+
+export interface StatsCardInput extends MapInput {
   title: string; sub: string; countries: number; places: number; km: number; pct: number
-  feats: { geometry: { type: string; coordinates: any } }[]; visited: Set<string>; names: string[]; labels: [string, string, string]
-  pins: [number, number][]
+  labels: [string, string, string]
 }
 
 /** 1080x1350 share image: a map with visited countries lit and your places pinned, the headline numbers and a progress bar. */
@@ -233,24 +265,7 @@ export async function statsCard(s: StatsCardInput): Promise<Blob> {
   x.fillStyle = '#fff'; fit(x, s.title, w - 120, 120, 800); x.fillText(s.title, 60, 230)
   x.font = `500 38px ${SANS}`; x.fillStyle = 'rgba(255,255,255,.6)'; x.fillText(s.sub, 62, 285)
 
-  const mx = 40, my = 330, mw = w - 80, mh = 520 // equirectangular, lat 84..-58
-  const px = (lng: number) => mx + ((lng + 180) / 360) * mw, py = (lat: number) => my + ((84 - lat) / 142) * mh
-  x.save(); x.beginPath(); x.roundRect(mx, my, mw, mh, 34); x.clip()
-  x.fillStyle = 'rgba(255,255,255,.03)'; x.fillRect(mx, my, mw, mh)
-  x.strokeStyle = 'rgba(255,255,255,.05)'; x.lineWidth = 1 // graticule
-  for (let lng = -150; lng < 180; lng += 30) { x.beginPath(); x.moveTo(px(lng), my); x.lineTo(px(lng), my + mh); x.stroke() }
-  for (let lat = -30; lat < 84; lat += 30) { x.beginPath(); x.moveTo(mx, py(lat)); x.lineTo(mx + mw, py(lat)); x.stroke() }
-  const draw = (lit: boolean) => s.feats.forEach((f, i) => {
-    if (s.visited.has(s.names[i]) !== lit) return
-    const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
-    x.beginPath()
-    for (const p of polys) for (const ring of p) { ring.forEach((pt: number[], k: number) => (k ? x.lineTo(px(pt[0]), py(pt[1])) : x.moveTo(px(pt[0]), py(pt[1])))); x.closePath() }
-    x.fill('evenodd')
-  })
-  x.fillStyle = '#222833'; draw(false)
-  x.shadowColor = 'rgba(255,180,84,.55)'; x.shadowBlur = 18; x.fillStyle = '#ffb454'; draw(true); x.shadowBlur = 0
-  for (const [lng, lat] of s.pins) { x.fillStyle = '#fff'; x.beginPath(); x.arc(px(lng), py(lat), 5, 0, 7); x.fill(); x.strokeStyle = 'rgba(255,180,84,.9)'; x.lineWidth = 2; x.beginPath(); x.arc(px(lng), py(lat), 9, 0, 7); x.stroke() }
-  x.restore()
+  drawMap(x, s, 40, 330, w - 80, 520, 34)
 
   const cols: [number, string][] = [[s.countries, s.labels[0]], [s.places, s.labels[1]], [s.km, s.labels[2]]]
   const cw = (w - 80 - 40) / 3
