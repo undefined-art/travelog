@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Travelog Privacy Policy</title>
+<meta name="description" content="Travelog collects no data. Your places, notes and photos are encrypted and stay on your device.">
+<link rel="icon" href="icon.svg">
+<style>
+  :root { color-scheme: light dark; --fg: #1d2229; --mut: #5a6270; --bg: #f6f3ec; --acc: #b85f00; --line: #e2dccf }
+  @media (prefers-color-scheme: dark) { :root { --fg: #f4f5f7; --mut: #a4abb6; --bg: #0b0d10; --acc: #ffb454; --line: #23272e } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif }
+  main { max-width: 680px; margin: 0 auto; padding: 48px 20px 64px }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 4px }
+  h2 { font-size: 18px; margin: 32px 0 8px }
+  .date { color: var(--mut); margin: 0 0 24px }
+  a { color: var(--acc) }
+  table { width: 100%; border-collapse: collapse; font-size: 14px }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top }
+  th { color: var(--mut); font-weight: 600 }
+</style>
+</head>
+<body>
+<main>
+<h1>Travelog Privacy Policy</h1>
+<p class="date">Last updated: 29 November 2026</p>
+
+<p>Travelog is a travel map that keeps your data on your device. This policy covers the web app, the iOS and Android apps and the desktop app.</p>
+
+<h2>What we collect</h2>
+<p>Nothing. Travelog has no accounts, no analytics, no advertising and no tracking, and it has no server of its own. We cannot see your data, and nobody else can through us.</p>
+
+<h2>Your data on your device</h2>
+<p>The places, dates, notes, trips and photos you add stay on your device. They are stored encrypted with AES-256-GCM, using a key derived from your passphrase with Argon2id. The passphrase is never stored or sent anywhere. If you forget it, the data cannot be recovered, so keep an encrypted backup.</p>
+<p>Backups are files that you export yourself, encrypted with a passphrase you choose. You decide where they go.</p>
+<p>If something goes wrong, the app keeps a short error log (the error message, no app data) on your device. It is never sent; you can copy it from the menu if you want to report a problem.</p>
+
+<h2>Network requests</h2>
+<p>To show public information, the app contacts these services directly from your device:</p>
+<table>
+  <tr><th>Service</th><th>Why</th><th>What it receives</th></tr>
+  <tr><td>OpenFreeMap (tiles.openfreemap.org)</td><td>Detailed map when you zoom in</td><td>The map area on screen</td></tr>
+  <tr><td>Wikipedia / Wikimedia (*.wikipedia.org, upload.wikimedia.org)</td><td>A photo of the place you open</td><td>The place name</td></tr>
+  <tr><td>flagcdn.com</td><td>Country flags</td><td>A country code</td></tr>
+</table>
+<p>Like any web server, these services also see your IP address and the app's user agent. None of the requests contain your notes, photos, your list of places or anything that identifies you. Their own privacy policies apply. If you are offline, the app works without them.</p>
+
+<h2>Permissions</h2>
+<p><b>Camera and photos</b> (iOS, Android): only when you add a photo to a place or save a postcard to your photo library.</p>
+
+<h2>Children</h2>
+<p>Travelog does not collect data from anyone, children included.</p>
+
+<h2>Changes</h2>
+<p>If this policy changes, the new version will be published at this address with a new date.</p>
+
+<h2>Contact</h2>
+<p>Use the developer contact shown on Travelog's App Store or Google Play page.</p>
+</main>
+</body>
+</html>

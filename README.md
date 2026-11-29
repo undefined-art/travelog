@@ -4,7 +4,13 @@
 
 Mark the countries and cities you have visited, keep photos and notes, watch the fog lift from the world as you explore it, and turn any trip into a postcard. Everything you write is encrypted on your device. No account, no ads, no tracking.
 
-<!-- Screenshots: add docs/screens/*.jpg (map, stats, country, place, postcard) and link them here. -->
+<p>
+  <img src="docs/screens/iphone-6.9/1-map.png" width="19%" alt="Map with fog">
+  <img src="docs/screens/iphone-6.9/2-stats.png" width="19%" alt="Travel stats">
+  <img src="docs/screens/iphone-6.9/3-country.png" width="19%" alt="Country card">
+  <img src="docs/screens/iphone-6.9/4-place.png" width="19%" alt="Place card">
+  <img src="docs/screens/iphone-6.9/5-postcard.png" width="19%" alt="Postcard">
+</p>
 
 ## Why Travelog
 
@@ -14,7 +20,7 @@ Mark the countries and cities you have visited, keep photos and notes, watch the
 - **Postcards in five styles.** Classic, Polaroid, Stamp, Film and Air mail, with collages when you have several photos.
 - **Photo slider, notes, trips.** Group places into trips and see the route line on the map.
 - **Detailed map when you need it.** Zoom in and roads, parks and landmarks appear automatically on a good connection; offline you keep the full base map.
-- **English and Russian**, light and dark themes, country names written the way people there write them.
+- **Seven languages** (English, Russian, German, French, Spanish, Italian, Portuguese), light and dark themes, country names written the way people there write them.
 
 ## Private by design
 
@@ -35,6 +41,7 @@ Needs Node 22.18 or newer.
 npm install
 npm run dev        # dev server
 npm test           # unit tests (vault, backup, geometry, names, ...)
+npm run screenshots   # store screenshots into docs/screens (online)
 npm run e2e        # browser smoke test: vault, place, backup, erase, restore (first run: npx playwright install chromium)
 npm run build      # type-check + production build into dist/
 node scripts/size.mjs   # what the build weighs, by part
@@ -51,7 +58,7 @@ cd src-tauri && cargo tauri dev    # desktop (needs Rust)
 
 ## Releasing
 
-The version lives in `package.json` only. `npm version patch|minor|major` copies it to iOS and `Cargo.toml` (Android and Tauri read `package.json` directly), commits and tags. Push the tag (`git push --follow-tags`) and `.github/workflows/release.yml` builds draft desktop releases and an Android App Bundle. Signing keys come from repository secrets; for local Android release builds copy `android/keystore.properties.example` to `android/keystore.properties`. The full checklist is in [docs/PRODUCTION.md](docs/PRODUCTION.md), the privacy policy in [docs/PRIVACY.md](docs/PRIVACY.md).
+The version lives in `package.json` only. `npm version patch|minor|major` copies it to iOS and `Cargo.toml` (Android and Tauri read `package.json` directly), commits and tags. Push the tag (`git push --follow-tags`) and `.github/workflows/release.yml` builds draft desktop releases and an Android App Bundle. Signing keys come from repository secrets; for local Android release builds copy `android/keystore.properties.example` to `android/keystore.properties`. Store texts and questionnaire answers are in [docs/STORE.md](docs/STORE.md); the full checklist is in [docs/PRODUCTION.md](docs/PRODUCTION.md), the privacy policy in [public/privacy.html](public/privacy.html) (served at `/privacy.html` with the web app).
 
 ## Project layout
 

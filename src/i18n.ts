@@ -1,3 +1,5 @@
+import { de, es, fr, it, pt } from './locales'
+
 type Entry = string | string[]
 const en: Record<string, Entry> = {
   create: 'Create', unlock: 'Unlock', passphrase: 'Passphrase', unlocking: 'Unlocking…', wrong: 'Wrong passphrase',
@@ -29,15 +31,19 @@ const ru: Record<string, Entry> = {
   a_exported: 'Копия сохранена и проверена (мест: {n}).', a_changed: 'Фраза изменена.', a_short: 'Нужно не меньше 8 символов.', a_photo: 'Не удалось прочитать это фото.',
   s_classic: 'Классика', s_polaroid: 'Полароид', s_stamp: 'Марка', s_film: 'Плёнка', on_map: 'На карте', all: 'Все', s_air: 'Авиапочта', top: 'Чаще всего', saved: 'Сохранено', explored: 'исследовано', lm: 'Достопримечательность', m_about: 'О приложении', m_errors: 'Скопировать отчёт об ошибках', a_a2hs: 'Совет: «Поделиться» → «На экран Домой». Safari может стереть данные сайта, если не открывать его неделю.', c_backup: 'У вас уже {n} {p}. Забытую фразу восстановить нельзя, поэтому храните зашифрованную копию. Сделать её сейчас?', a_copied: 'Отчёт скопирован. Вставьте его в сообщение об ошибке.', a_nocopy: 'Не удалось скопировать отчёт.', credits: 'Данные и программы', about_priv: 'Ваши места, заметки и фото зашифрованы и остаются на этом устройстве.',
 }
-export const lang = navigator.language.toLowerCase().startsWith('ru') ? 'ru' : 'en'
-const dict = lang === 'ru' ? ru : en
+const dicts: Record<string, Record<string, Entry>> = { en, ru, de, fr, es, it, pt }
+const pick = (l: string) => (l in dicts ? l : 'en')
+export const lang = pick(navigator.language.toLowerCase().slice(0, 2))
+const dict = dicts[lang]
 export const t = (k: string, v: Record<string, string | number> = {}): string => {
   const e = dict[k] ?? en[k] ?? k
   return String(Array.isArray(e) ? e[0] : e).replace(/\{(\w+)\}/g, (_, n) => String(v[n]))
 }
-/** Count + correctly inflected noun, e.g. 3 страны / 1 place. */
-export function tn(k: string, n: number): string {
-  const f = (dict[k] ?? en[k]) as string[]
-  const i = lang === 'ru' ? (n % 10 === 1 && n % 100 !== 11 ? 0 : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 1 : 2) : n === 1 ? 0 : 1
-  return f[i]
+/** The noun form for a count, e.g. 3 страны / 1 place: forms are [one, few, many] for Russian and [one, other] elsewhere. */
+export function tn(k: string, n: number, l = lang): string {
+  const f = (dicts[l][k] ?? en[k]) as string[]
+  const cat = new Intl.PluralRules(l).select(n)
+  return f[cat === 'one' ? 0 : cat === 'few' ? 1 : f.length - 1]
 }
+/** For tests: every language must carry every English key. */
+export const missing = () => Object.entries(dicts).flatMap(([l, d]) => Object.keys(en).filter((k) => !(k in d)).map((k) => `${l}:${k}`))

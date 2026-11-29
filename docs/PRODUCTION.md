@@ -16,7 +16,7 @@
 ## P0: без этого в сторы не выйти
 
 > **Статус (2026-11-29).** Всё, что делается в коде, сделано и отмечено [x]. Осталось то, что требует ваших аккаунтов и решений:
-> - опубликовать [docs/PRIVACY.md](PRIVACY.md) по публичному URL (например, GitHub Pages) и указать его в сторах;
+> - опубликовать [public/privacy.html](../public/privacy.html) по публичному URL (например, GitHub Pages) и указать его в сторах;
 > - iOS: выбрать Team в Xcode, включить автоматическую подпись, загрузить сборку в TestFlight;
 > - Android: создать ключ (см. `android/keystore.properties.example`), включить Play App Signing, заполнить Data safety;
 > - desktop: сертификаты Apple Developer ID и подпись для Windows, добавить их в secrets репозитория (имена есть в `.github/workflows/release.yml`);

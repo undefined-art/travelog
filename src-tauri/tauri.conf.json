@@ -22,7 +22,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob: https://*.wikimedia.org https://flagcdn.com; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; child-src blob:; connect-src 'self' ipc: http://ipc.localhost https://tiles.openfreemap.org https://en.wikipedia.org https://ru.wikipedia.org"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob: https://*.wikimedia.org https://flagcdn.com; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; child-src blob:; connect-src 'self' ipc: http://ipc.localhost https://tiles.openfreemap.org https://*.wikipedia.org"
     }
   },
   "bundle": {

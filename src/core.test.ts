@@ -157,3 +157,17 @@ describe('country names', () => {
     expect(by.native).toBe('Biełaruś'); expect(by.lang).toBe('be-Latn'); expect(by.spaced).toBe(true); expect(by.std).toBe('Беларусь')
   })
 })
+
+describe('i18n', () => {
+  it('every language has every string', async () => {
+    const { missing } = await import('./i18n')
+    expect(missing()).toEqual([])
+  })
+  it('plural forms', async () => {
+    const { tn } = await import('./i18n')
+    expect([1, 2, 5, 11, 21, 22, 25].map((n) => tn('place', n, 'ru'))).toEqual(['место', 'места', 'мест', 'мест', 'место', 'места', 'мест'])
+    expect([1, 2].map((n) => tn('country', n, 'en'))).toEqual(['country', 'countries'])
+    expect([0, 1, 2].map((n) => tn('place', n, 'fr'))).toEqual(['lieu', 'lieu', 'lieux'])
+    expect(tn('place', 3, 'de')).toBe('Orte')
+  })
+})
