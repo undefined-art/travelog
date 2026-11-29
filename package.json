@@ -10,6 +10,7 @@
     "test": "vitest run",
     "e2e": "playwright test --grep-invert @shots",
     "screenshots": "playwright test --grep @shots",
+    "tauri": "tauri",
     "version": "node scripts/version.mjs && git add ios/App/App.xcodeproj/project.pbxproj src-tauri/Cargo.toml",
     "predev": "node scripts/world.ts",
     "prebuild": "node scripts/world.ts",
