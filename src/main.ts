@@ -129,7 +129,7 @@ async function start() {
     <button id="add" class="glass" aria-label="${t('add')}"><span class="plus">${ic('plus', 22)}</span><span class="lab">${t('add')}</span></button>
     <div id="load" class="glass" hidden><i class="spin"></i>${t('loading')}</div>
     <div id="hov" hidden></div>
-    <p id="attr" hidden><a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></p>
+    <p id="attr" hidden><span><a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></span><button aria-label="© OpenStreetMap" aria-expanded="false">i</button></p>
     <div id="sheet" class="glass" role="dialog" tabindex="-1" inert></div>`
 
   renderHud() // show the count at once; the map data below takes a moment
@@ -254,6 +254,8 @@ async function start() {
   document.addEventListener('click', (e) => { if (!(e.target as Element).closest('#pop,#menu')) $('#pop').hidden = true })
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide() })
   $<HTMLInputElement>('#imf').onchange = doImport
+  // map credits stay one tap away (a compact attribution, as OSM allows) instead of a line of text over the map
+  $('#attr button').onclick = () => { const o = $('#attr').classList.toggle('open'); $('#attr button').setAttribute('aria-expanded', String(o)) }
   // lock again after 5 minutes in the background: the key lives only in memory, a reload drops it
   let hiddenAt = 0
   document.addEventListener('visibilitychange', () => {
