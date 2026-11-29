@@ -1,11 +1,33 @@
 # Travelog
 
-A private travel map. Mark places, add photos and notes, see stats, postcards and a fog over what you have not seen yet.
-Everything is encrypted on the device (Argon2id + AES-GCM). The base map is bundled and works offline; the detailed map, place photos and flags are loaded from the network when available.
+**Your travels on one private map.**
 
-TypeScript + Vite + MapLibre. Runs as a web app (PWA), an iOS/Android app (Capacitor) and a desktop app (Tauri).
+Mark the countries and cities you have visited, keep photos and notes, watch the fog lift from the world as you explore it, and turn any trip into a postcard. Everything you write is encrypted on your device. No account, no ads, no tracking.
 
-## Commands
+<!-- Screenshots: add docs/screens/*.jpg (map, stats, country, place, postcard) and link them here. -->
+
+## Why Travelog
+
+- **A map, not a form.** The world is the home screen. Tap a country or a city to see your memories there.
+- **Fog of war.** Places you have not been to stay hidden; move over the map and your explored world is revealed.
+- **Your stats, beautifully.** A mini world map, countries / places / distance, years, and your most visited countries. Share it as an image.
+- **Postcards in five styles.** Classic, Polaroid, Stamp, Film and Air mail, with collages when you have several photos.
+- **Photo slider, notes, trips.** Group places into trips and see the route line on the map.
+- **Detailed map when you need it.** Zoom in and roads, parks and landmarks appear automatically on a good connection; offline you keep the full base map.
+- **English and Russian**, light and dark themes, country names written the way people there write them.
+
+## Private by design
+
+- Everything you add is encrypted on the device (Argon2id key derivation, AES-256-GCM).
+- Encrypted backup: export and import a `.travelog` file protected by its own passphrase.
+- No analytics and no accounts. Your places, notes and photos never leave the device.
+- Optional network lookups only for public data: map tiles (OpenFreeMap), place photos (Wikipedia) and flags (flagcdn.com). These services see the lookup (a place name, a country code, the area on screen), nothing else. Pictures are requested smaller on metered or slow connections.
+
+## Platforms
+
+One codebase: web app (PWA, works offline), iOS and Android (Capacitor), desktop (Tauri).
+
+## Build from source
 
 Needs Node 22.18 or newer.
 
@@ -17,34 +39,22 @@ npm run build      # type-check + production build into dist/
 node scripts/size.mjs   # what the build weighs, by part
 ```
 
-`dev`, `build` and `test` first run `node scripts/world.ts`. It turns `world-atlas` into the files the app needs and
-writes them to places that are **not** committed: `public/world.geojson`, `src/data/world-meta.json`.
+`dev`, `build` and `test` first run `node scripts/world.ts`, which prepares the world data (`public/world.geojson`, `src/data/world-meta.json`; not committed).
 
-`scripts/cities.mjs` and `scripts/countries.mjs` are one-off generators; their results (`src/data/cities.csv`,
-`src/data/countries.json`) are committed.
-
-## Native shells
+Native shells:
 
 ```bash
 npm run build && npx cap sync      # then open ios/ or android/ in Xcode / Android Studio
 cd src-tauri && cargo tauri dev    # desktop (needs Rust)
 ```
 
-## Layout
+## Project layout
 
-- `src/main.ts` – the map screen, cards, editor, menu
-- `src/store.ts` – the encrypted vault, backup export/import (`.travelog`)
-- `src/crypto.ts`, `src/kdf.worker.ts` – key derivation in a worker
-- `src/fog.ts` – the fog of war canvas
-- `src/geo.ts` – fixes world-atlas geometry for a flat map (date line, Antarctica) and simplifies outlines
-- `src/detail.ts` – the optional detailed map style (OpenFreeMap tiles)
-- `src/dialog.ts` – in-app passphrase/confirm dialogs and toasts (webviews have no `prompt()`)
-
-## Privacy
-
-No analytics, no accounts. Your places, notes and photos never leave the device and are stored encrypted.
-The app does contact three public hosts to look things up (all listed in the page's Content-Security-Policy):
-OpenFreeMap (tiles of the detailed map, when you zoom in), Wikipedia/Wikimedia (a photo for the place name you open) and
-flagcdn.com (flags). They see those lookups (country codes, place names, the area on screen), nothing else.
-On a metered or slow connection (data saver, 2G/3G, cellular; Chrome/Android only) pictures are requested smaller,
-and the detailed map is only used while the connection is up and not 2G/data saver (it switches itself on and off).
+- `src/main.ts` the map screen, cards, editor, menu
+- `src/store.ts` the encrypted vault and backups
+- `src/crypto.ts`, `src/kdf.worker.ts` key derivation in a worker
+- `src/fog.ts` fog of war canvas
+- `src/geo.ts` geometry fixes (date line, Antarctica) and outline simplification
+- `src/postcard.ts` postcards and the share image
+- `src/detail.ts` detailed map style
+- `src/net.ts` connection quality checks
