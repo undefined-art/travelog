@@ -1,4 +1,4 @@
-// `npm version` runs this: copies package.json's version into the iOS project and Cargo.toml (Android and tauri.conf.json read package.json themselves).
+// Runs on `npm version`. Android and tauri.conf.json read package.json directly.
 import { readFileSync, writeFileSync } from 'node:fs'
 const v = JSON.parse(readFileSync('package.json', 'utf8')).version
 const [a, b, c] = v.split('.').map(Number)

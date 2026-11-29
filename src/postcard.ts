@@ -3,7 +3,7 @@ import type { Visit } from './types'
 
 export type PostcardStyle = 'classic' | 'polaroid' | 'stamp' | 'film' | 'air'
 export const POSTCARD_STYLES: PostcardStyle[] = ['classic', 'polaroid', 'stamp', 'film', 'air']
-export const MAX_PHOTOS = 4 // a card shows at most this many pictures; more would only be smaller
+export const MAX_PHOTOS = 4
 const W = 1200, H = 800
 type Ctx = CanvasRenderingContext2D
 type Rect = [number, number, number, number]
@@ -11,7 +11,7 @@ const SANS = 'system-ui,-apple-system,"Segoe UI",sans-serif'
 
 async function img(src: string): Promise<HTMLImageElement> {
   const i = new Image()
-  if (/^https?:/.test(src)) i.crossOrigin = 'anonymous' // a remote flag must not taint the canvas, or the card could not be saved
+  if (/^https?:/.test(src)) i.crossOrigin = 'anonymous' // keep the canvas untainted so toBlob works
   i.src = src
   await i.decode()
   return i
@@ -24,7 +24,7 @@ function cover(x: Ctx, i: HTMLImageElement, [rx, ry, rw, rh]: Rect) {
   x.restore()
 }
 
-/** 1 photo fills the area; 2 split it; 3 = one big + two small; 4 = a 2x2 grid. */
+/** Collage layout for 1-4 photos. */
 function cells([rx, ry, rw, rh]: Rect, n: number, g = 8): Rect[] {
   const hw = (rw - g) / 2, hh = (rh - g) / 2
   if (n <= 1) return [[rx, ry, rw, rh]]
@@ -33,7 +33,6 @@ function cells([rx, ry, rw, rh]: Rect, n: number, g = 8): Rect[] {
   return [[rx, ry, hw, hh], [rx + hw + g, ry, hw, hh], [rx, ry + hh + g, hw, hh], [rx + hw + g, ry + hh + g, hw, hh]]
 }
 
-/** Your photos (collage if several) or, without any, the country's gradient with its flag. */
 async function art(x: Ctx, photos: HTMLImageElement[], flagImg: HTMLImageElement | undefined, v: Visit, r: Rect, gap = 8) {
   if (photos.length) return void cells(r, photos.length, gap).forEach((c, i) => cover(x, photos[i], c))
   const [rx, ry, rw, rh] = r
@@ -41,7 +40,7 @@ async function art(x: Ctx, photos: HTMLImageElement[], flagImg: HTMLImageElement
   const g = x.createLinearGradient(rx, ry, rx + rw, ry + rh)
   g.addColorStop(0, `hsl(${lm.hue} 16% 30%)`); g.addColorStop(1, `hsl(${lm.hue} 18% 17%)`)
   x.fillStyle = g; x.fillRect(rx, ry, rw, rh)
-  x.save(); x.beginPath(); x.rect(rx, ry, rw, rh); x.clip() // faint contour lines, as in the app's placeholders
+  x.save(); x.beginPath(); x.rect(rx, ry, rw, rh); x.clip()
   x.strokeStyle = 'rgba(255,255,255,.06)'; x.lineWidth = Math.max(1.5, rw / 400)
   const step = rh / 8, amp = step * 0.45
   for (let y = ry; y < ry + rh + step; y += step) { x.beginPath(); x.moveTo(rx, y); for (let k = 1; k <= 4; k++) x.bezierCurveTo(rx + (rw * (k - 0.66)) / 4, y + (k % 2 ? -amp : amp), rx + (rw * (k - 0.33)) / 4, y + (k % 2 ? amp : -amp), rx + (rw * k) / 4, y); x.stroke() }
@@ -58,13 +57,13 @@ function flagAt(x: Ctx, f: HTMLImageElement, cx: number, cy: number, w: number, 
   x.save(); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 2; x.beginPath(); x.roundRect(cx - w / 2, cy - h / 2, w, h, w * 0.05); x.stroke(); x.restore()
 }
 
-/** Sets the font so `text` fits `maxW` (long names shrink instead of running off the card). */
+/** Shrinks the font until `text` fits `maxW`. */
 function fit(x: Ctx, text: string, maxW: number, size: number, weight: string | number, family = SANS, style = '') {
   let s = size
   do { x.font = `${style} ${weight} ${s}px ${family}`.trim() } while (x.measureText(text).width > maxW && (s -= 4) > 22)
 }
 
-/** Draws wrapped text; returns the y below the last line. Cuts with an ellipsis after `max` lines. */
+/** Wraps text to `max` lines and returns the next y. */
 function wrap(x: Ctx, text: string, px: number, py: number, maxW: number, lh: number, max: number): number {
   const words = text.split(/\s+/).filter(Boolean)
   let line = '', n = 0
@@ -83,20 +82,20 @@ const where = (v: Visit) => [v.country, v.date].filter(Boolean).join(' · ')
 const canvas = (w: number, h: number) => Object.assign(document.createElement('canvas'), { width: w, height: h })
 const blob = (c: HTMLCanvasElement, type: string, q: number) => new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('toBlob failed'))), type, q))
 
-/** WebP is ~30% smaller than JPEG and ~85% smaller than PNG for these images. Browsers that cannot encode it hand back PNG: use JPEG then. */
+/** WebP when the browser can encode it, JPEG otherwise. */
 async function encode(c: HTMLCanvasElement): Promise<Blob> {
   const w = await blob(c, 'image/webp', 0.9)
   return w.type === 'image/webp' ? w : blob(c, 'image/jpeg', 0.9)
 }
 export const fileExt = (b: Blob) => (b.type === 'image/webp' ? 'webp' : 'jpg')
 
-/** Renders a postcard locally (1200x800). Up to MAX_PHOTOS photos are used; with none, the country's colours and flag. */
+/** Renders a 1200x800 postcard. */
 export async function postcard(v: Visit, photoSrcs: string[], style: PostcardStyle = 'classic', flagSrc?: string): Promise<Blob> {
   const c = canvas(W, H)
   const x = c.getContext('2d')!
   x.textBaseline = 'alphabetic'
   const photos = await Promise.all(photoSrcs.slice(0, MAX_PHOTOS).map(img))
-  const flag = flagSrc ? await img(flagSrc).catch(() => undefined) : undefined // no flag file: the colours alone are fine
+  const flag = flagSrc ? await img(flagSrc).catch(() => undefined) : undefined
   const hue = landmark(v.country).hue
   const note = v.note.trim()
 
@@ -117,7 +116,7 @@ export async function postcard(v: Visit, photoSrcs: string[], style: PostcardSty
     const bg = x.createLinearGradient(0, 0, W, H)
     bg.addColorStop(0, `hsl(${hue} 26% 82%)`); bg.addColorStop(1, `hsl(${(hue + 30) % 360} 22% 70%)`)
     x.fillStyle = bg; x.fillRect(0, 0, W, H)
-    x.fillStyle = 'rgba(255,255,255,.18)' // paper grain
+    x.fillStyle = 'rgba(255,255,255,.18)'
     for (let i = 0; i < 700; i++) x.fillRect((i * 7919) % W, (i * 104729) % H, 2, 2)
     const n = Math.max(1, Math.min(3, photos.length))
     const spots = n === 1 ? [{ cx: W / 2, cy: H / 2, r: -0.04, w: 600 }]
@@ -135,7 +134,7 @@ export async function postcard(v: Visit, photoSrcs: string[], style: PostcardSty
         x.fillStyle = '#2a2a2a'; x.textAlign = 'center'
         fit(x, v.city, pw - 2 * m, 50, 600, 'Georgia,serif', 'italic'); x.fillText(v.city, 0, ph / 2 - 62)
         x.font = '400 26px Georgia,serif'; x.fillStyle = '#777'; x.fillText(where(v), 0, ph / 2 - 24)
-        x.fillStyle = `hsla(${hue},60%,75%,.75)` // tape
+        x.fillStyle = `hsla(${hue},60%,75%,.75)`
         x.save(); x.translate(0, -ph / 2); x.rotate(0.05); x.fillRect(-60, -16, 120, 38); x.restore()
       }
       x.restore()
@@ -146,11 +145,11 @@ export async function postcard(v: Visit, photoSrcs: string[], style: PostcardSty
     x.fillStyle = bg; x.fillRect(0, 0, W, H)
     const sx = 70, sy = 50, sw = 520, sh = 700
     x.fillStyle = '#f6f1e4'; x.fillRect(sx, sy, sw, sh)
-    x.globalCompositeOperation = 'destination-out' // perforation: real holes, whatever the background is
+    x.globalCompositeOperation = 'destination-out' // punch real holes for the perforation
     for (let i = 0; i <= sw; i += 40) for (const yy of [sy, sy + sh]) { x.beginPath(); x.arc(sx + i, yy, 11, 0, 7); x.fill() }
     for (let i = 0; i <= sh; i += 40) for (const xx of [sx, sx + sw]) { x.beginPath(); x.arc(xx, sy + i, 11, 0, 7); x.fill() }
     x.globalCompositeOperation = 'source-over'
-    // the holes are transparent now: paint the background behind them
+    // then fill behind them
     x.globalCompositeOperation = 'destination-over'; x.fillStyle = bg; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'source-over'
     await art(x, photos, flag, v, [sx + 34, sy + 34, sw - 68, sh - 150], 6)
     x.fillStyle = '#1c2230'; x.textAlign = 'left'
@@ -169,7 +168,7 @@ export async function postcard(v: Visit, photoSrcs: string[], style: PostcardSty
     x.fillStyle = '#0d0e11'; x.fillRect(0, 0, W, H)
     const sy = 70, sh = 470, k = Math.max(1, photos.length), g = 14
     x.fillStyle = '#1b1c21'; x.fillRect(0, sy, W, sh)
-    x.fillStyle = '#0d0e11' // sprocket holes
+    x.fillStyle = '#0d0e11'
     for (let i = 14; i < W; i += 42) for (const yy of [sy + 14, sy + sh - 34]) { x.beginPath(); x.roundRect(i, yy, 22, 20, 4); x.fill() }
     const fw = (W - 60 - g * (k - 1)) / k
     for (let i = 0; i < k; i++) {
@@ -183,7 +182,6 @@ export async function postcard(v: Visit, photoSrcs: string[], style: PostcardSty
     x.font = `500 36px ${SANS}`; x.fillStyle = 'rgba(255,255,255,.65)'; x.fillText(where(v), 62, 712)
     if (flag) flagAt(x, flag, W - 120, 690, 96)
   } else {
-    // air mail: striped border, photo on the left, a stamp, a postmark and the note written on the right
     x.fillStyle = '#f5eedb'; x.fillRect(0, 0, W, H)
     x.save(); x.beginPath(); x.rect(0, 0, W, H); x.rect(26, 26, W - 52, H - 52); x.clip('evenodd')
     for (let i = -H, k = 0; i < W + H; i += 44, k++) { x.fillStyle = k % 2 ? '#c8372d' : '#2b4c9b'; x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 44, 0); x.lineTo(i + 44 - H, H); x.lineTo(i - H, H); x.fill() }
@@ -193,7 +191,7 @@ export async function postcard(v: Visit, photoSrcs: string[], style: PostcardSty
     await art(x, photos, flag, v, [86, 106, 488, 588], 6)
     x.fillStyle = '#c8372d'; x.textAlign = 'left'; x.font = `italic 700 26px Georgia,serif`; x.fillText('PAR AVION · AIR MAIL', 650, 120)
     x.strokeStyle = '#2b4c9b'; x.globalAlpha = 0.55; x.lineWidth = 2
-    if (flag) { // stamp
+    if (flag) {
       x.save(); x.translate(1010, 100); x.fillStyle = '#fff'; x.fillRect(0, 0, 130, 160); x.restore()
       flagAt(x, flag, 1075, 156, 100, false)
       x.fillStyle = '#2b4c9b'; x.font = `700 18px ${SANS}`; x.textAlign = 'center'; x.fillText(v.country.slice(0, 14).toUpperCase(), 1075, 238); x.textAlign = 'left'
@@ -216,12 +214,12 @@ export interface MapInput {
   feats: { geometry: { type: string; coordinates: any } }[]; visited: Set<string>; names: string[]; pins: [number, number][]
 }
 
-/** The world (equirectangular, lat 84..-58) with visited countries lit and the places pinned, inside a rounded rectangle. */
+/** Equirectangular world map (lat 84 to -58) with visited countries and pins. */
 function drawMap(x: Ctx, s: MapInput, mx: number, my: number, mw: number, mh: number, r: number, bg = 'rgba(255,255,255,.03)') {
   const px = (lng: number) => mx + ((lng + 180) / 360) * mw, py = (lat: number) => my + ((84 - lat) / 142) * mh
   x.save(); x.beginPath(); x.roundRect(mx, my, mw, mh, r); x.clip()
   x.fillStyle = bg; x.fillRect(mx, my, mw, mh)
-  x.strokeStyle = 'rgba(255,255,255,.05)'; x.lineWidth = 1 // graticule
+  x.strokeStyle = 'rgba(255,255,255,.05)'; x.lineWidth = 1
   for (let lng = -150; lng < 180; lng += 30) { x.beginPath(); x.moveTo(px(lng), my); x.lineTo(px(lng), my + mh); x.stroke() }
   for (let lat = -30; lat < 84; lat += 30) { x.beginPath(); x.moveTo(mx, py(lat)); x.lineTo(mx + mw, py(lat)); x.stroke() }
   const draw = (lit: boolean) => s.feats.forEach((f, i) => {
@@ -238,7 +236,6 @@ function drawMap(x: Ctx, s: MapInput, mx: number, my: number, mw: number, mh: nu
   x.restore()
 }
 
-/** Draws the small map shown in the stats card into an existing canvas. */
 export function miniMap(c: HTMLCanvasElement, s: MapInput) {
   const x = c.getContext('2d')!
   x.clearRect(0, 0, c.width, c.height)
@@ -250,7 +247,7 @@ export interface StatsCardInput extends MapInput {
   labels: [string, string, string]
 }
 
-/** 1080x1350 share image: a map with visited countries lit and your places pinned, the headline numbers and a progress bar. */
+/** 1080x1350 stats image for sharing. */
 export async function statsCard(s: StatsCardInput): Promise<Blob> {
   const w = 1080, h = 1350, c = canvas(w, h), x = c.getContext('2d')!
   const bg = x.createLinearGradient(0, 0, 0, h)

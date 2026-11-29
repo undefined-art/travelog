@@ -1,8 +1,7 @@
 import { esc } from './dom'
 import { t } from './i18n'
 
-// In-app replacements for alert/confirm/prompt: webviews and embedded browsers do not support them
-// (prompt() throws, confirm() returns false), and prompt() would also show a passphrase in clear text.
+// confirm/prompt don't work in webviews, and prompt() can't mask a passphrase.
 let box: HTMLElement | null = null
 
 function open(html: string): HTMLElement {
@@ -11,7 +10,7 @@ function open(html: string): HTMLElement {
   w.id = 'dlg'
   w.innerHTML = `<div class="dlg-back"></div><form class="glass dlg-card" role="dialog" aria-modal="true">${html}</form>`
   document.body.append(w)
-  document.getElementById('app')?.setAttribute('inert', '') // Tab must not reach the map controls behind the backdrop
+  document.getElementById('app')?.setAttribute('inert', '')
   box = w
   return w
 }
@@ -33,7 +32,7 @@ export function confirmBox(msg: string, okLabel: string, danger = false): Promis
   })
 }
 
-/** Masked passphrase prompt. `again` asks twice (a typo must not lock the vault or make a backup unreadable); `min` enforces a length. */
+/** Passphrase prompt. `again` asks for confirmation, `min` is the minimum length. */
 export function askPass(o: { title: string; again?: boolean; min?: number }): Promise<string | null> {
   return new Promise((res) => {
     const w = open(`<p>${esc(o.title)}</p>
@@ -55,7 +54,6 @@ export function askPass(o: { title: string; again?: boolean; min?: number }): Pr
 }
 
 let timer = 0
-/** Short message at the bottom; stays longer for longer texts. */
 export function toast(msg: string) {
   let el = document.getElementById('toast')
   if (!el) { el = Object.assign(document.createElement('div'), { id: 'toast', className: 'glass' }); el.setAttribute('role', 'status'); document.body.append(el) }

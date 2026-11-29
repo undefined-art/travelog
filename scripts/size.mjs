@@ -1,4 +1,4 @@
-// Prints what the build weighs, by part (raw and gzip). Run after `npm run build`: node scripts/size.mjs
+// Build size by part. Run after `npm run build`.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { gzipSync } from 'node:zlib'

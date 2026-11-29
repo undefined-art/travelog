@@ -2,17 +2,16 @@ import { ic } from './icons'
 import { photoSrc } from './photos'
 import { calm } from './state'
 
-// Swipe slider used by photo strips, place tiles and postcards.
-/** Dots (hidden for long lists, where the counter is enough) and a counter, for a slider made of `n` slides. */
 export const sliderUi = (n: number) =>
   n < 2 ? '' : (n > 8 ? `<span class="ct">1/${n}</span>` : `<div class="dots">${'<i></i>'.repeat(n)}</div>`)
 
-/** Swipe slider on native scroll-snap. `.ct` (counter) and `.dots` follow the scroll; `full` loads the sharp copy of a photo when it comes into view;
- *  `auto` fits the height to the visible page. Returns a function that stops the observers. */
+/**
+ * Scroll-snap slider with dots, a counter and mouse support.
+ * `full` swaps thumbnails for full photos as they come into view. Returns a cleanup function.
+ */
 export function slider(el: HTMLElement, o: { full?: boolean; auto?: boolean; on?: (i: number) => void } = {}): () => void {
   const sl = el.querySelector<HTMLElement>('.slides')!, ct = el.querySelector('.ct'), dots = [...el.querySelectorAll('.dots i')]
   const n = sl.children.length
-  // distance between two slides (a full width, or less where the next card peeks in)
   const step = () => (sl.children[1] ? (sl.children[1] as HTMLElement).offsetLeft - (sl.children[0] as HTMLElement).offsetLeft : sl.clientWidth) || 1
   let io: IntersectionObserver | undefined
   if (o.full) {
@@ -36,7 +35,7 @@ export function slider(el: HTMLElement, o: { full?: boolean; auto?: boolean; on?
     o.on?.(i)
   }
   sl.addEventListener('scroll', sync, { passive: true })
-  // mouse users: arrow buttons and drag (a mouse cannot swipe, and a vertical wheel does not scroll sideways)
+  // a mouse can't swipe, so add arrows and drag
   const go = (d: number) => sl.scrollTo({ left: (Math.round(sl.scrollLeft / step()) + d) * step(), behavior: calm ? 'auto' : 'smooth' })
   if (n > 1) {
     el.insertAdjacentHTML('beforeend', `<button type="button" class="nav prev" aria-label="←">${ic('chevl', 18)}</button><button type="button" class="nav next" aria-label="→">${ic('chevr', 18)}</button>`)
@@ -53,7 +52,7 @@ export function slider(el: HTMLElement, o: { full?: boolean; auto?: boolean; on?
   })
   const end = () => { if (!drag) return; drag = false; if (moved) { sl.classList.remove('drag'); go(0) } }
   sl.addEventListener('pointerup', end); sl.addEventListener('pointercancel', end)
-  sl.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false } }, true) // a drag must not open the tile it ended on
+  sl.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false } }, true)
   sl.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') sl.scrollBy({ left: (e.key === 'ArrowRight' ? 1 : -1) * step(), behavior: calm ? 'auto' : 'smooth' }) })
   sync()
   return () => io?.disconnect()

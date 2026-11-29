@@ -2,18 +2,19 @@ import type { Feature, Polygon, MultiPolygon } from 'geojson'
 
 type Country = Feature<Polygon | MultiPolygon, { name: string }>
 
-/** Antarctica arrives as "a zero-height ring along the pole, with the coast as a hole in it". That is right on a globe but wrong on a
- *  flat map: the coast closes with a straight line across the whole world and a slab fills the rest. Rebuild it as one flat polygon:
- *  the coast from the antimeridian to the antimeridian, then down to the pole and back along it. */
+/**
+ * world-atlas stores Antarctica as a pole ring with the coast as a hole, which renders as a band across a flat map.
+ * Rebuild it as a single polygon: the coast from -180 to 180, then along the pole back.
+ */
 function fixPoleCap(rings: number[][][]): number[][][] {
   const [cap, coast] = rings
   if (rings.length !== 2 || !cap.every((p) => p[1] === cap[0][1])) return rings
-  const path = coast.slice(0, -1) // the last point only repeats the first
+  const path = coast.slice(0, -1)
   const a = path[0], b = path[path.length - 1], pole = -89.999
   return [[[-180, pole], ...(a[0] > -180 ? [[-180, a[1]]] : []), ...path, ...(b[0] < 180 ? [[180, b[1]]] : []), [180, pole], [-180, pole]]]
 }
 
-/** Cuts a (closed) ring along the vertical line x = `line`, keeping the side `keep`. One Sutherland-Hodgman pass. */
+/** Clips a closed ring at x = `line` (one Sutherland-Hodgman pass). */
 function clipRing(r: number[][], line: number, keep: 'lt' | 'gt'): number[][] {
   const inside = (p: number[]) => (keep === 'lt' ? p[0] <= line : p[0] >= line)
   const out: number[][] = []
@@ -26,8 +27,7 @@ function clipRing(r: number[][], line: number, keep: 'lt' | 'gt'): number[][] {
   return out.length >= 4 ? out : []
 }
 
-/** The map has no copies of the world, so a shape that continues past +-180 (Chukotka, east Fiji) would be cut off at the date line
- *  and could never be panned into view. Split it there and put the far part on the other edge, as on any flat world map. */
+/** Moves the part of a shape past +-180 (Chukotka, Fiji) to the other edge, since world copies are off. */
 function splitDateline(poly: number[][][]): number[][][][] {
   const xs = poly[0].map((p) => p[0])
   const lo = Math.min(...xs), hi = Math.max(...xs)
@@ -40,8 +40,7 @@ function splitDateline(poly: number[][][]): number[][][][] {
   return [...part(-180, 'gt', 0), ...part(-180, 'lt', 360)]
 }
 
-/** Fixes what a flat map cannot take as it comes: the pole cap (Antarctica), rings that hop across the antimeridian (Russia, Fiji in world-atlas, which get continuous longitudes) and shapes that then run past +-180,
- *  otherwise they render as a full-width band. Rings that don't close after unwrapping (Antarctica) stay as is. */
+/** Makes world-atlas geometry safe for a flat map: Antarctica, antimeridian crossings, shapes past +-180. */
 export function unwrap(feats: Country[]): Country[] {
   const fix = (r: number[][]) => {
     let off = 0
@@ -67,15 +66,14 @@ const boxOf = (p: number[][][]): Box => {
 }
 const area = (b: Box) => (b[1][0] - b[0][0]) * (b[1][1] - b[0][1])
 
-/** Bbox of the country's biggest polygon: where to put its label. */
+/** Bbox of the largest polygon, used for label placement. */
 export function mainBounds(f: Country): Box {
   let best: Box = [[0, 0], [0, 0]], a = -1
   for (const p of polysOf(f)) { const b = boxOf(p); if (area(b) > a) { a = area(b); best = b } }
   return best
 }
 
-/** Everything that should fit on screen when the country is focused: the main body plus nearby islands/exclaves,
- *  but not far-flung overseas territories (they would zoom France out to the whole world). */
+/** Bounds to fit when focusing a country. Skips distant overseas territories so France doesn't zoom out to the world. */
 export function bounds(f: Country): Box {
   const m = mainBounds(f)
   const cx = (m[0][0] + m[1][0]) / 2, cy = (m[0][1] + m[1][1]) / 2
@@ -90,14 +88,14 @@ export function bounds(f: Country): Box {
   return out
 }
 
-/** Douglas-Peucker: drops points that deviate less than `tol` degrees from the line. Rings stay closed. */
+/** Douglas-Peucker with tolerance in degrees. Keeps rings closed. */
 export function simplify(r: number[][], tol: number): number[][] {
   if (r.length < 8) return r
   const keep = new Uint8Array(r.length)
   keep[0] = keep[r.length - 1] = 1
   const last = r.length - 1
   const stack: [number, number][] = []
-  if (r[0][0] === r[last][0] && r[0][1] === r[last][1]) { // closed ring: the first segment would have zero length, so split at the farthest vertex
+  if (r[0][0] === r[last][0] && r[0][1] === r[last][1]) { // closed ring: split at the farthest vertex
     let far = 1, fd = 0
     for (let i = 1; i < last; i++) { const d = Math.hypot(r[i][0] - r[0][0], r[i][1] - r[0][1]); if (d > fd) { fd = d; far = i } }
     keep[far] = 1; stack.push([0, far], [far, last])

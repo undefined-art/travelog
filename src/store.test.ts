@@ -9,7 +9,7 @@ const v = (o: Partial<Visit> = {}): Visit => ({ id: 'a', lat: 1, lng: 2, country
 describe('vault', () => {
   it('create, save, lock/unlock, wrong passphrase, photos stay separate', async () => {
     await vault.create('first-pass-123')
-    await expect(vault.create('other-pass-123')).rejects.toThrow('already exists') // a second tab must not overwrite the key
+    await expect(vault.create('other-pass-123')).rejects.toThrow('already exists')
     const pid = await vault.savePhoto('data:image/jpeg;base64,AAAA')
     await vault.save(v({ photos: [pid] }))
     await vault.save(v({ id: 'b', city: 'Lyon' }))
@@ -23,7 +23,7 @@ describe('vault', () => {
     await set('v:broken', { iv: 'AAAAAAAAAAAAAAAA', ct: 'AAAA' }, createStore('travelog', 'vault'))
     const { visits, skipped } = await vault.unlock('first-pass-123')
     expect(visits).toHaveLength(2)
-    expect(skipped).toBe(1) // reported, not hidden
+    expect(skipped).toBe(1)
   })
 
   it('rekey keeps data readable under the new passphrase only', async () => {
@@ -36,7 +36,7 @@ describe('vault', () => {
 
   it('a place saved while rekey runs is not left under the old key', async () => {
     const job = vault.rekey('third-pass-789')
-    await vault.save(v({ id: 'late', city: 'Nice' })) // waits for the rekey instead of sealing with the old key
+    await vault.save(v({ id: 'late', city: 'Nice' }))
     await job
     const { visits: back } = await vault.unlock('third-pass-789')
     expect(back.map((x) => x.id)).toContain('late')
@@ -75,10 +75,10 @@ describe('backup file', () => {
   it('a foreign file keeps usable places, blanks a hostile date, drops unusable ones; verification counts the file', async () => {
     const odd = [v({ id: 'ok' }), { ...v({ id: 'x' }), date: '"><img src=x>' }, { ...v({ id: 'y' }), lat: 'north' }] as any
     const text = await vault.exportEnc(odd, 'export-pass')
-    expect(await vault.checkExport(text, 'export-pass')).toBe(3) // the file is whole, whatever its places contain
+    expect(await vault.checkExport(text, 'export-pass')).toBe(3)
     const got = await vault.importEnc(text, 'export-pass')
     expect(got.map((x) => x.id).sort()).toEqual(['ok', 'x'])
-    expect(got.find((x) => x.id === 'x')!.date).toBe('') // never HTML
+    expect(got.find((x) => x.id === 'x')!.date).toBe('')
   })
 })
 
@@ -87,7 +87,7 @@ describe('damaged backup', () => {
     const pid = await vault.savePhoto('data:image/jpeg;base64,ZZZZ')
     const text = await vault.exportEnc([v({ id: 'fresh-1', photos: [pid] })], 'export-pass')
     const o = JSON.parse(text)
-    o.photos[0].ct = o.photos[0].ct.slice(0, -8) + 'AAAAAAAA' // tamper with the photo
+    o.photos[0].ct = o.photos[0].ct.slice(0, -8) + 'AAAAAAAA'
     const before = (await vault.unlock('fourth-pass-000')).visits.length
     await expect(vault.importEnc(JSON.stringify(o), 'export-pass')).rejects.toThrow()
     const after = (await vault.unlock('fourth-pass-000')).visits

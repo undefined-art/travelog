@@ -3,7 +3,7 @@ export interface Pal {
   bg: string; land: string; forest: string; grass: string; farm: string; ice: string; sand: string; wet: string
   park: string; urban: string; water: string; road: string; roadMajor: string; roadMotor: string; building: string
   label: string; halo: string; acc: string; routes: string
-  fog: string; mist: string // fog veil colour (nearly opaque) and the speck colour of its grain
+  fog: string; mist: string
 }
 
 export const DARK: Pal = {
@@ -12,7 +12,6 @@ export const DARK: Pal = {
   label: '#cbd3de', halo: '#0b0f14', acc: '#ffb454', routes: '#ffffff', fog: 'rgba(6,8,12,.94)', mist: '#cfd8e6',
 }
 
-// Light: warm paper instead of white, and a mid-tone warm fog (dark enough to really hide, not a bright film).
 export const LIGHT: Pal = {
   dark: false, bg: '#c9d3d9', land: '#e1dccf', forest: '#cdd5b9', grass: '#d9dec5', farm: '#e6e0cc', ice: '#eef0ef', sand: '#eadfbd', wet: '#cbd7cb',
   park: '#d2dbbb', urban: '#d9d2c3', water: '#c9d3d9', road: '#f4f0e7', roadMajor: '#efe1c4', roadMotor: '#e2b36f', building: '#cfc8b9',

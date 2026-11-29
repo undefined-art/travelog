@@ -26,7 +26,7 @@ describe('geo', () => {
     unwrap([r])
     const rings: number[][][] = r.geometry.coordinates.map((p: number[][][]) => p[0])
     expect(rings).toHaveLength(2)
-    for (const ring of rings) for (let i = 1; i < ring.length; i++) expect(Math.abs(ring[i][0] - ring[i - 1][0])).toBeLessThan(30) // no edge across the world
+    for (const ring of rings) for (let i = 1; i < ring.length; i++) expect(Math.abs(ring[i][0] - ring[i - 1][0])).toBeLessThan(30)
   })
   it('a shape past the date line is split there and its far part lands on the other edge', () => {
     const ring = [[170, 60], [190, 60], [190, 70], [170, 70], [170, 60]]
@@ -42,9 +42,9 @@ describe('geo', () => {
     const f = { type: 'Feature', properties: { name: 'A' }, geometry: { type: 'MultiPolygon', coordinates: [[[[-180, -89.999], [0, -89.999], [179, -89.999], [-180, -89.999]], coast]] } } as any
     unwrap([f])
     const poly = f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates[0]
-    expect(poly).toHaveLength(1) // the coast is no longer a hole
+    expect(poly).toHaveLength(1)
     const ring: number[][] = poly[0]
-    for (let i = 1; i < ring.length; i++) { // only the bottom (pole) edge may span the world
+    for (let i = 1; i < ring.length; i++) { // only the pole edge may span the map
       const jump = Math.abs(ring[i][0] - ring[i - 1][0]) > 170
       expect(!jump || (ring[i][1] < -89 && ring[i - 1][1] < -89)).toBe(true)
     }
@@ -56,7 +56,7 @@ describe('geo', () => {
     expect(new Set(META.map((m) => m.n)).size).toBe(META.length)
     const fr = META.find((m) => m.n === 'France')!
     expect(fr.iso).toBe('FR')
-    expect(fr.b[0][0]).toBeLessThan(2.35); expect(fr.b[1][0]).toBeGreaterThan(2.35) // Paris longitude inside the framing box
+    expect(fr.b[0][0]).toBeLessThan(2.35); expect(fr.b[1][0]).toBeGreaterThan(2.35) // Paris
     expect(fr.b[0][1]).toBeLessThan(48.85); expect(fr.b[1][1]).toBeGreaterThan(48.85)
   })
   it('simplify thins a closed ring a lot, keeps it closed and keeps its shape (it once silently did nothing)', () => {
@@ -66,7 +66,7 @@ describe('geo', () => {
     expect(s.length).toBeLessThan(ring.length / 3)
     expect(s.length).toBeGreaterThan(20)
     expect(s[0]).toEqual(s.at(-1))
-    for (const p of s) expect(Math.abs(Math.hypot(p[0], p[1]) - 10)).toBeLessThan(0.1) // still on the circle
+    for (const p of s) expect(Math.abs(Math.hypot(p[0], p[1]) - 10)).toBeLessThan(0.1)
   })
   it('the generated world file: all longitudes within +-180, Antarctica is one coast polygon, Chukotka sits on the west edge', () => {
     type G = { features: { properties: { name: string }; geometry: { type: string; coordinates: any } }[] }
@@ -75,18 +75,18 @@ describe('geo', () => {
     const polys = (f: G['features'][0]) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][][]
     for (const f of world.features) for (const p of polys(f)) for (const r of p) for (const c of r) expect(Math.abs(c[0])).toBeLessThanOrEqual(180)
     const ant = polys(world.features.find((f) => f.properties.name === 'Antarctica')!).reduce((a, b) => (b[0].length > a[0].length ? b : a))
-    expect(ant).toHaveLength(1) // no hole
+    expect(ant).toHaveLength(1)
     for (let i = 1; i < ant[0].length; i++) {
       const jump = Math.abs(ant[0][i][0] - ant[0][i - 1][0]) > 170
-      expect(!jump || (ant[0][i][1] < -89 && ant[0][i - 1][1] < -89)).toBe(true) // only the pole edge spans the world
+      expect(!jump || (ant[0][i][1] < -89 && ant[0][i - 1][1] < -89)).toBe(true)
     }
     const ru = polys(world.features.find((f) => f.properties.name === 'Russia')!)
-    expect(ru.some((p) => Math.min(...p[0].map((c) => c[0])) < -165)).toBe(true) // the far-east tip
+    expect(ru.some((p) => Math.min(...p[0].map((c) => c[0])) < -165)).toBe(true) // Chukotka
   })
   it('bounds uses the biggest polygon only', () => {
     const f = { type: 'Feature', properties: { name: 'M' }, geometry: { type: 'MultiPolygon', coordinates: [[[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]], [[[100, 50], [101, 50], [101, 51], [100, 51], [100, 50]]]] } } as any
     expect(mainBounds(f)).toEqual([[0, 0], [10, 10]])
-    expect(bounds(f)).toEqual([[0, 0], [10, 10]]) // far-away polygon ignored
+    expect(bounds(f)).toEqual([[0, 0], [10, 10]])
   })
   it('bounds keeps nearby islands', () => {
     const f = { type: 'Feature', properties: { name: 'M' }, geometry: { type: 'MultiPolygon', coordinates: [[[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]], [[[12, 2], [14, 2], [14, 4], [12, 4], [12, 2]]]] } } as any
@@ -99,10 +99,10 @@ describe('stats', () => {
   it('counts', () => {
     const r = report([v({ id: '1' }), v({ id: '2', city: 'C' }), v({ id: '3', country: 'B', lat: 1, date: '2025-01-01' })])
     expect(r.countries).toBe(2)
-    expect(r.cities).toBe(2) // case-insensitive dedupe
+    expect(r.cities).toBe(2)
     expect(r.byYear).toEqual({ 2024: 2, 2025: 1 })
   })
-  it('on this day', () => expect(onThisDay([v({})], new Date(2026, 4, 1, 23, 30))).toHaveLength(1)) // local 23:30, whatever the time zone
+  it('on this day', () => expect(onThisDay([v({})], new Date(2026, 4, 1, 23, 30))).toHaveLength(1))
 })
 
 describe('trips', () => {

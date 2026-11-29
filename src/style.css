@@ -1,5 +1,4 @@
-/* Bento UI + editorial type: solid modular tiles (cheaper than glass blur, and the map stays readable behind them), a serif for numerals and titles,
-   one warm accent used as a colour block. Performance: only transform/opacity animate. */
+/* Only transform and opacity are animated. */
 :root{--bg:#0b0f14;--fg:#f4f5f7;--mut:rgba(244,245,247,.62);--acc:#ffb454;--acc2:#ffd9a0;--onacc:#1a1100;--glass:rgba(22,26,33,.92);--gb:rgba(255,255,255,.09);--sheet:#13171d;--tile:#1b2028;--pop:#1c2027;--field:rgba(255,255,255,.06);--fb:rgba(255,255,255,.1);--lc:rgba(255,255,255,.6);--lcv:#fff;--ls:0 0 3px #000,0 1px 8px rgba(0,0,0,.75);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);--serif:ui-serif,"New York","Iowan Old Style","Palatino Linotype",Georgia,serif;--shadow:0 10px 30px rgba(0,0,0,.35);color-scheme:dark}
 :root[data-theme=light]{--bg:#c9d3d9;--fg:#1d2229;--mut:rgba(29,34,41,.72);--acc:#b85f00;--acc2:#e7a85a;--onacc:#fff;--glass:rgba(244,240,231,.94);--gb:rgba(29,34,41,.08);--sheet:#f1ece1;--tile:#e6dfd0;--pop:#ebe7df;--field:rgba(29,34,41,.06);--fb:rgba(29,34,41,.12);--lc:rgba(42,26,5,.6);--lcv:#2a1a05;--ls:0 0 3px rgba(255,255,255,.9),0 1px 8px rgba(255,255,255,.75);--shadow:0 10px 28px rgba(60,45,20,.18);color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -14,7 +13,7 @@ button{cursor:pointer}
 
 .glass{background:var(--glass);border:1px solid var(--gb);box-shadow:var(--shadow)}
 
-/* top-left: progress ring + count */
+/* hud */
 .stack{position:absolute;z-index:3;top:calc(12px + var(--st));left:12px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .hud{display:flex;align-items:center;gap:12px;padding:8px 20px 8px 8px;border-radius:24px;color:var(--fg);text-align:left;background:var(--tile);border:1px solid var(--gb)}
 .ring{position:relative;width:54px;height:54px;display:grid;place-items:center;color:var(--acc)}
@@ -28,7 +27,7 @@ button{cursor:pointer}
 .chip{min-height:36px;padding:4px 14px;border-radius:999px;font-size:13px;color:var(--mut)}
 .chip[hidden]{display:none}
 
-/* top-right: menu + the three things you switch often */
+/* menu and toggles */
 .rail{position:absolute;z-index:3;top:calc(12px + var(--st));right:12px;display:flex;flex-direction:column;align-items:center;gap:10px}
 .fab{position:relative;width:48px;height:48px;border-radius:18px;display:grid;place-items:center;color:var(--fg)}
 .fab.needs-backup circle:nth-child(2){stroke:var(--acc);fill:var(--acc);r:2.3px}
@@ -44,7 +43,7 @@ button{cursor:pointer}
 .due{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:var(--acc);background:rgba(255,180,84,.16)}
 .danger{color:#ff7a70!important}
 
-/* add: a glass pill, accent badge + label */
+/* add button */
 #add{position:absolute;z-index:3;bottom:calc(20px + var(--sb));right:16px;height:58px;padding:0 22px 0 10px;border-radius:22px;display:flex;align-items:center;gap:12px;color:var(--onacc);font-weight:700;font-size:15px;letter-spacing:-.01em;background:var(--acc);border-color:transparent;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
 #add .plus{width:38px;height:38px;border-radius:14px;display:grid;place-items:center;color:var(--acc);background:var(--onacc);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 #add:hover{transform:translateY(-2px)}
@@ -64,13 +63,13 @@ button{cursor:pointer}
 #attr span{display:none;padding:3px 8px;border-radius:999px;background:var(--sheet)}
 #attr.open span{display:inline}
 #attr button{position:relative;width:18px;height:18px;padding:0;border-radius:50%;border:1px solid var(--gb);background:var(--sheet);color:var(--mut);font:italic 600 11px/1 Georgia,serif;opacity:.7;cursor:pointer}
-#attr button::after{content:"";position:absolute;inset:-13px} /* 44 px touch target around the small dot */
+#attr button::after{content:"";position:absolute;inset:-13px} /* 44px touch target */
 #attr[hidden]{display:none}
 #attr a,.credit{color:inherit;text-decoration:none}
 .credit{position:absolute;right:12px;bottom:2px;max-width:60%;font-size:10px;color:rgba(255,255,255,.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .ft2 a{color:inherit}
 
-/* country labels: native name in its regional typeface, familiar name small underneath. The label is the way into the country. */
+/* country labels */
 .lbl{animation:lblin .3s ease both;transition:opacity .25s;display:flex;flex-direction:column;align-items:center;text-align:center;cursor:pointer;color:var(--lc);text-shadow:var(--ls);white-space:nowrap;font-size:var(--lf,11px);line-height:1.2;font-weight:600;outline-offset:6px}
 .lbl.out{opacity:0!important;pointer-events:none}
 .lbl.v{color:var(--lcv)}
@@ -86,7 +85,7 @@ button{cursor:pointer}
 h2{margin:0;padding-right:40px;font:600 clamp(34px,10vw,46px)/1 var(--serif);letter-spacing:-.03em}
 .sub{margin:8px 0 14px;color:var(--mut)}
 
-/* hero: country-specific gradient + landmark art; the real photo (when allowed online) fades in over it */
+/* hero; the photo fades in over the gradient */
 .hero{position:relative;display:flex;align-items:flex-end;min-height:160px;margin:-22px -20px 16px;padding:22px 20px 16px;border-radius:30px 30px 0 0;color:#fff;overflow:hidden;isolation:isolate}
 .hero::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--ph) center/cover;opacity:0;transition:opacity .7s}
 .hero.ph::before{opacity:1}
@@ -118,7 +117,6 @@ h2{margin:0;padding-right:40px;font:600 clamp(34px,10vw,46px)/1 var(--serif);let
 .pcv .spin{position:absolute;left:50%;top:50%;margin:-7px 0 0 -7px;opacity:0;transition:opacity .2s}
 .pcv.busy img{opacity:.35}
 .pcv.busy .spin{opacity:1}
-
 
 /* editor */
 .ft{font-size:30px;margin-bottom:16px}
@@ -153,7 +151,6 @@ textarea:focus{border-color:var(--acc)}
 .wide{width:100%}
 .link{display:flex;align-items:center;gap:8px;margin:10px auto 0;background:none;border:0;padding:10px;font-size:14px;min-height:44px}
 
-
 .lock{max-width:360px;margin:0 auto;padding:0 20px;height:100%;display:flex;flex-direction:column;justify-content:center}
 .lock h1{margin:0 0 10px;font:600 60px/1 var(--serif);letter-spacing:-.035em}
 .lock p{color:var(--mut);margin:0 0 20px}
@@ -163,7 +160,7 @@ textarea:focus{border-color:var(--acc)}
 @keyframes lblin{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
-/* in-app dialogs and toast (replace alert/confirm/prompt) */
+/* dialogs and toast */
 #dlg{position:fixed;inset:0;z-index:8;display:grid;place-items:center;padding:20px}
 .dlg-back{position:absolute;inset:0;background:rgba(0,0,0,.5)}
 .dlg-card{position:relative;width:min(420px,100%);padding:22px 20px 18px;border-radius:26px;background:var(--sheet)}
@@ -175,7 +172,7 @@ textarea:focus{border-color:var(--acc)}
 #toast{position:fixed;z-index:9;left:50%;bottom:calc(100px + var(--sb));max-width:min(440px,calc(100vw - 32px));padding:12px 18px;border-radius:18px;background:var(--sheet);font-size:14px;line-height:1.4;text-align:center;opacity:0;transform:translate(-50%,16px);pointer-events:none;transition:opacity .25s,transform .25s}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
-/* places slider (country / year) */
+/* place tiles */
 /* postcard slider */
 .pc .slides{gap:10px}
 .pc .pcv{flex:0 0 100%;margin:0;scroll-snap-align:center;scroll-snap-stop:always}
@@ -202,7 +199,7 @@ textarea:focus{border-color:var(--acc)}
 
 /* bento tiles */
 
-/* image placeholder: a muted, country-tinted surface with faint contour lines. Pure CSS (--h = hue): no bytes per card, visible while the photo loads. */
+/* image placeholder tinted by --h */
 .art{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='150'%3E%3Cg fill='none' stroke='white' stroke-opacity='.06' stroke-width='1.4'%3E%3Cpath d='M0 20C60 2 90 38 120 20S180 2 240 20'/%3E%3Cpath d='M0 50C60 32 90 68 120 50S180 32 240 50'/%3E%3Cpath d='M0 80C60 62 90 98 120 80S180 62 240 80'/%3E%3Cpath d='M0 110C60 92 90 128 120 110S180 92 240 110'/%3E%3Cpath d='M0 140C60 122 90 158 120 140S180 122 240 140'/%3E%3C/g%3E%3C/svg%3E") calc(var(--h) * 1px) calc(var(--h) * .6px)/240px 150px,linear-gradient(150deg,hsl(var(--h) 16% 30%),hsl(var(--h) 18% 17%))}
 .hero{padding-top:70px}
 .hero .ht{max-width:86%}
@@ -211,9 +208,8 @@ textarea:focus{border-color:var(--acc)}
 #sheet{scrollbar-width:none}
 #sheet::-webkit-scrollbar{display:none}
 
-/* minimal layer: no boxes, hairlines and whitespace; one serif for numbers and titles, one accent colour */
 h3{margin:22px 0 8px;font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.14em}
-/* place cards: picture first, text underneath */
+/* place cards */
 .tile{display:block;flex:0 0 78%;padding:0;border:0;background:none;color:var(--fg);text-align:left;scroll-snap-align:start}
 .tl .slides{gap:12px;border-radius:0}
 .ti{position:relative;aspect-ratio:4/3;border-radius:18px;overflow:hidden;margin-bottom:10px}
@@ -223,7 +219,7 @@ h3{margin:22px 0 8px;font-size:11px;font-weight:600;color:var(--mut);text-transf
 .tile>span{display:block;margin-top:2px;font-size:13px;color:var(--mut)}
 @media (min-width:480px){.tile{flex-basis:46%}}
 
-/* stats: a little world map first, three numbers, filters, favourite countries */
+/* stats sheet */
 .sx-map{position:relative;border-radius:22px;overflow:hidden;background:linear-gradient(165deg,#222a37,#141a23);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
 .sx-map canvas{display:block;width:100%;aspect-ratio:2/1;opacity:0;transition:opacity .5s}
 .sx-map canvas.ready{opacity:1}
@@ -247,7 +243,7 @@ h3{margin:22px 0 8px;font-size:11px;font-weight:600;color:var(--mut);text-transf
 .fc span{font-size:12px;color:var(--mut)}
 .flag.md{position:static;width:38px;height:25px;border-radius:5px}
 .sx-share{margin-top:18px}
-/* place and spot cards: photo, title, quick actions, facts, note */
+/* place and spot cards */
 .pt{margin:4px 0 0}
 .meta{display:flex;align-items:center;gap:8px;margin:8px 0 0;color:var(--mut);font-size:14px}
 .meta .flag.sm{box-shadow:none}
