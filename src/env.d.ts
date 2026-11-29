@@ -1,1 +1,1 @@
-declare const __VERSION__: string // package.json version, set in vite.config.ts
+declare const __VERSION__: string // from package.json, see vite.config.ts

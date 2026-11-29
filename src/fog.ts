@@ -4,14 +4,10 @@ import type { Piece } from './world'
 export interface FogColors { veil: string; grain: string; rim: string }
 
 /**
- * Fog of war: an almost opaque veil over the whole map. It really hides what is under it (borders, detail map, labels).
- * Revealed: visited countries (with a thin accent rim), a small clearing around each logged place, and a soft circle
- * around the pointer, so you explore by moving over the map. `onReveal` reports the pointer circle every frame so
- * labels of unexplored countries can appear inside it.
+ * Fog of war canvas over the map. Visited countries, logged places and a circle around the pointer are cut out.
+ * `onReveal` gets the pointer circle each frame so fogged labels can fade in under it.
  *
- * Cheap enough for 60 fps: outlines come pre-simplified from the build step, polygons outside the viewport are skipped,
- * the canvas is drawn at CSS-pixel resolution (a quarter of the pixels on a retina screen: the veil is soft anyway),
- * and there is no per-frame blur (the soft edge is a wide low-alpha stroke).
+ * Drawn at CSS-pixel resolution with pre-simplified outlines and no blur filter to stay at 60fps.
  */
 export function createFog(map: Map, host: HTMLElement, colors: FogColors, onReveal: (x: number, y: number, r: number) => void) {
   const c = Object.assign(document.createElement('canvas'), { id: 'fog' })
@@ -48,7 +44,7 @@ export function createFog(map: Map, host: HTMLElement, colors: FogColors, onReve
     x.beginPath()
     let any = false
     for (const it of items) {
-      if (it.bb[2] < W || it.bb[0] > E || it.bb[3] < S || it.bb[1] > N) continue // off screen
+      if (it.bb[2] < W || it.bb[0] > E || it.bb[3] < S || it.bb[1] > N) continue
       any = true
       for (const ring of z < 4 ? it.coarse : it.rings) {
         const skip = z < 6 && ring.length > 600 ? 2 : 1
@@ -61,13 +57,13 @@ export function createFog(map: Map, host: HTMLElement, colors: FogColors, onReve
     }
     if (any) {
       x.fillStyle = '#000'; x.fill('evenodd')
-      x.lineWidth = 8; x.lineJoin = 'round'; x.strokeStyle = 'rgba(0,0,0,.45)'; x.stroke() // soft edge
+      x.lineWidth = 8; x.lineJoin = 'round'; x.strokeStyle = 'rgba(0,0,0,.45)'; x.stroke()
       x.globalCompositeOperation = 'source-over'
-      x.lineWidth = 1.4; x.strokeStyle = col.rim; x.stroke() // thin rim where the explored area ends
+      x.lineWidth = 1.4; x.strokeStyle = col.rim; x.stroke()
       x.globalCompositeOperation = 'destination-out'
     }
 
-    for (const p of places) { // every logged place is revealed, even if its country is not on the map list
+    for (const p of places) { // places outside any known country still get a clearing
       const q = map.project(p)
       if (q.x < -90 || q.y < -90 || q.x > w + 90 || q.y > h + 90) continue
       clearing(q.x, q.y, 70)
@@ -75,7 +71,6 @@ export function createFog(map: Map, host: HTMLElement, colors: FogColors, onReve
     if (r > 1) clearing(px, py, r)
   }
 
-  /** Soft circular hole in the veil. */
   function clearing(cx: number, cy: number, rad: number) {
     const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad)
     g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.55, 'rgba(0,0,0,.9)'); g.addColorStop(1, 'rgba(0,0,0,0)')
@@ -93,7 +88,7 @@ export function createFog(map: Map, host: HTMLElement, colors: FogColors, onReve
   addEventListener('pointerdown', point, { passive: true })
   addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') hold = window.setTimeout(() => { tr = 0; ask() }, 1400) }, { passive: true })
   document.addEventListener('pointerleave', () => { tr = 0; ask() })
-  map.on('move', () => { if (raf) { cancelAnimationFrame(raf); raf = 0 } frame() }) // same frame as the camera, so the veil never trails the map
+  map.on('move', () => { if (raf) { cancelAnimationFrame(raf); raf = 0 } frame() }) // draw in the camera's frame so the fog doesn't lag behind
   map.on('resize', ask); map.on('load', ask)
 
   return {

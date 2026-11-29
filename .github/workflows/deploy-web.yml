@@ -1,6 +1,5 @@
-# Deploys the web app (and /privacy.html, the policy the stores link to) to Cloudflare Pages on every push to master.
-# Does nothing until the repository has the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
-# (and a Pages project named "travelog": `npx wrangler pages project create travelog`). public/_headers sets the security headers there.
+# Deploys to Cloudflare Pages. Skipped until CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are set.
+# Create the project once with `npx wrangler pages project create travelog`.
 name: Deploy web
 on:
   push: { branches: [master] }

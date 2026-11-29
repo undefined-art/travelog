@@ -2,7 +2,6 @@ import { norm } from './cities'
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
-// Autocomplete dropdown for text inputs (cities, countries, trips).
 export interface Opt { label: string; sub?: string; value: string; data?: unknown }
 export function autocomplete(input: HTMLInputElement, source: (q: string) => Promise<Opt[]> | Opt[], onPick: (o: Opt) => void, minLen = 1) {
   const ul = input.parentElement!.querySelector<HTMLUListElement>('.sug')!
@@ -17,7 +16,7 @@ export function autocomplete(input: HTMLInputElement, source: (q: string) => Pro
     const my = ++tok
     if (input.value.length < minLen) return close()
     const r = await source(input.value)
-    if (my !== tok) return // a newer keystroke superseded this lookup
+    if (my !== tok) return
     items = r; act = -1; paint()
   }
   input.addEventListener('input', update)
@@ -32,7 +31,7 @@ export function autocomplete(input: HTMLInputElement, source: (q: string) => Pro
     else return
     e.preventDefault(); paint()
   })
-  ul.onpointerdown = (e) => { // pointerdown beats blur, so the pick survives
+  ul.onpointerdown = (e) => { // pointerdown fires before blur closes the list
     const li = (e.target as HTMLElement).closest('li')
     if (li) { e.preventDefault(); pick(items[+li.dataset.i!]) }
   }

@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
-// One version for every platform: package.json. versionCode = major*10000 + minor*100 + patch.
+// Version comes from package.json. versionCode = major * 10000 + minor * 100 + patch.
 def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
 def appVersionCode = appVersion.tokenize('.').collect { it.toInteger() }.with { it[0] * 10000 + it[1] * 100 + it[2] }
 
-// Release signing from android/keystore.properties (not in git) or the same keys as environment variables (CI).
+// Signing config from android/keystore.properties, or ANDROID_* env vars in CI.
 def ks = new Properties()
 def ksFile = rootProject.file('keystore.properties')
 if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }

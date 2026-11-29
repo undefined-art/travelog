@@ -1,5 +1,5 @@
-// A famous landmark per country. Its name is the search term for a real photo (when the user allows photos) and a caption.
-// shortcut: ~85 countries named, the rest simply have no landmark line. Extend LM to add more.
+// One well-known landmark per country, used as the photo search term.
+// TODO: only ~85 countries so far.
 const LM: Record<string, string> = {
   'United States of America': 'Statue of Liberty',
   France: 'Eiffel Tower',

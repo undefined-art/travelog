@@ -1,7 +1,6 @@
 import data from './data/countries.json'
 
-// Country names as the people there write them, set in a typeface popular in that region.
-// The families are system fonts (nothing to download, works offline); the lang attribute makes the OS pick the right glyph variants.
+// Endonyms set in system fonts common in each region. `lang` lets the OS pick the right glyph variants.
 const D = data as unknown as Record<string, [iso: string, native: string, lang: string]>
 
 const L2: Record<string, string> = {
@@ -29,12 +28,12 @@ const STACK: Record<string, string> = {
   am: '"Kefa","Nyala"', ti: '"Kefa","Nyala"',
 }
 const BASE = '"Inter Variable",system-ui,sans-serif'
-// Only scripts that are written in separate capital-friendly letters get wide-tracked caps; connected or case-less scripts must not.
+// letter-spaced caps only for scripts that have case and aren't joined
 const SPACEABLE = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\s'’.\-]+$/u
 
 export interface CName { native: string; std: string; lang?: string; family: string; spaced: boolean }
 
-// Belarus is shown in Latin Belarusian (Łacinka), as requested, instead of the Cyrillic endonym.
+// Belarus uses the Latin alphabet (Łacinka).
 const OVERRIDE: Record<string, { native: string; lang: string }> = { '112': { native: 'Biełaruś', lang: 'be-Latn' } }
 
 export function countryName(id: string | number | undefined, fallback: string, ui: string): CName {
@@ -44,6 +43,6 @@ export function countryName(id: string | number | undefined, fallback: string, u
   let lang = ov?.lang ?? (d ? L2[d[2]] : undefined)
   if (lang === 'zh' && d && ['TW', 'HK', 'MO'].includes(d[0])) lang = d[0] === 'TW' ? 'zh-TW' : 'zh-HK'
   let std = fallback
-  if (d) { try { std = new Intl.DisplayNames([ui], { type: 'region' }).of(d[0]) ?? fallback } catch { /* keep English */ } }
+  if (d) { try { std = new Intl.DisplayNames([ui], { type: 'region' }).of(d[0]) ?? fallback } catch { /* old engines */ } }
   return { native, std, lang, family: `${lang && STACK[lang] ? STACK[lang] + ',' : ''}${BASE}`, spaced: SPACEABLE.test(native) }
 }

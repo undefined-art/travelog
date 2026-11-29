@@ -19,24 +19,22 @@ import { closeSheet, hide } from './sheet'
 import { $, S, app, blank, calm, ls, mapLib, shown, uiLang } from './state'
 import { country, place, spot, statsView } from './views'
 
-// The map screen: shell, layers, theme, refresh, hover, selection and the automatic detailed map.
-// tappable things on the detailed map: landmarks and towns/cities
+// detail-map layers that open a card on tap
 const TAP = ['om-sight', 'om-sight-name', 'om-place-city', 'om-place-town', 'om-place-village']
 
-// countries light up under the cursor only while zoomed out (close up you are looking at a city, not choosing a country)
+// hover highlight only makes sense while choosing a country
 const HOVER_MAX_ZOOM = 5.5
 
-// visited-country glow: stronger with more places, fading out as the detailed map takes over
+// visited glow grows with the place count and fades out at detail zooms
 const VIS: any = ['interpolate', ['linear'], ['coalesce', ['feature-state', 'n'], 0], 0, 0, 1, 0.55, 6, 0.95]
 
 let fog: ReturnType<typeof createFog>
 
 let fogTok = 0
 
-let ready = false // the map style (its world file is a download) has finished loading: style changes before that throw
+let ready = false // setPaintProperty and friends throw before the style loads
 let selected: string | null = null
 
-// ---------- theme (dark / light, switchable at runtime) ----------
 function paintTheme() {
   document.documentElement.dataset.theme = S.theme
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', S.pal.bg)
@@ -50,12 +48,11 @@ function setTheme(next: 'dark' | 'light') {
   syncToggles()
 }
 
-/** Pushes the current palette into every themed layer, the fog and the detail map. Also runs once when the map has loaded. */
 function applyPalette() {
   const p = (id: string, k: string, v: any) => S.map.setPaintProperty(id, k as any, v)
   p('bg', 'background-color', S.pal.bg); p('land', 'fill-color', S.pal.land); p('seen', 'fill-color', S.pal.acc); p('line', 'line-color', S.pal.bg)
   p('routes', 'line-color', S.pal.routes); p('pins-halo', 'circle-color', S.pal.acc); p('pins', 'circle-stroke-color', S.pal.acc)
-  for (const id of clusterImgs) S.map.removeImage(id) // redrawn on demand with the new palette
+  for (const id of clusterImgs) S.map.removeImage(id)
   clusterImgs.clear()
   p('hov-fill', 'fill-color', S.pal.acc); p('hov-line', 'line-color', S.pal.acc);
   for (const id of ['sel-fill', 'sel-glow', 'sel-line']) p(id, id === 'sel-fill' ? 'fill-color' : 'line-color', S.pal.acc)
@@ -63,7 +60,6 @@ function applyPalette() {
   recolor(S.map, S.pal, uiLang, online())
 }
 
-// ---------- map shell ----------
 export async function start() {
   app.innerHTML = `<div id="map"></div>
     <div class="stack"><button id="stat" class="glass hud"></button><button id="otd" class="glass chip" hidden></button></div>
@@ -79,19 +75,19 @@ export async function start() {
     <p id="attr" hidden><span><a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></span><button aria-label="© OpenStreetMap" aria-expanded="false">i</button></p>
     <div id="sheet" class="glass" role="dialog" tabindex="-1" inert></div>`
 
-  renderHud() // show the count at once; the map data below takes a moment
+  renderHud()
   S.ml = await mapLib()
   S.ml.setWorkerUrl(workerUrl)
   prepareCountries()
   const nul: any = ['==', ['get', 'name'], '']
-  // Offline vector basemap from bundled data: zero tile requests, nothing leaks.
+  // bundled basemap, no tile requests
   S.map = new S.ml.Map({
     container: 'map', attributionControl: false, dragRotate: false, center: [12, 28], zoom: 1.5, minZoom: 1,
     renderWorldCopies: false, fadeDuration: 250,
     style: {
       version: 8,
       sources: {
-        c: { type: 'geojson', data: worldUrl(), promoteId: 'name' }, // a URL: the worker downloads and parses it, the main thread never holds a copy
+        c: { type: 'geojson', data: worldUrl(), promoteId: 'name' }, // pass a URL so the worker fetches and parses it
         v: { type: 'geojson', data: pins(), cluster: true, clusterRadius: 38, clusterMaxZoom: 6 },
         r: { type: 'geojson', data: routes() },
       },
@@ -113,7 +109,7 @@ export async function start() {
     },
   })
   S.map.touchZoomRotate.disableRotation()
-  // cluster badges are drawn on demand as images (count inside), so no map fonts / network are needed
+  // draw cluster badges ourselves so we don't need glyphs from the network
   S.map.on('styleimagemissing', (e) => {
     if (!e.id.startsWith('cl-')) return
     S.map.addImage(e.id, clusterImage(Number(e.id.slice(3))), { pixelRatio: 2 })
@@ -122,14 +118,14 @@ export async function start() {
   fog = createFog(S.map, app, { veil: S.pal.fog, grain: S.pal.mist, rim: S.pal.acc }, revealLabels)
   fog.setOn(fogOn())
   let lfLast = 0
-  const lf = () => { // label size in 0.5px steps: no per-frame text reflow while zooming
+  const lf = () => { // 0.5px steps avoid relayout on every zoom frame
     const v = Math.round(Math.min(15, 8 + S.map.getZoom() * 1.7) * 2) / 2
     if (v !== lfLast) { lfLast = v; S.labelPx = v; app.style.setProperty('--lf', `${v}px`) }
   }
   S.map.on('zoom', lf); lf()
 
-  // while the map moves, glass panels drop their blur: backdrop blur over a live WebGL canvas is the usual 60 fps killer
-  // the state is held until the map has been calm for a moment, so a stream of wheel ticks doesn't toggle it back and forth (that was the flicker)
+  // backdrop-filter over a moving WebGL canvas drops frames, so turn it off while panning.
+  // The delay stops wheel scrolling from toggling it on every tick.
   let calmT = 0, labT = 0
   S.map.on('movestart', () => { clearTimeout(calmT); if (!app.classList.contains('moving')) app.classList.add('moving') })
   S.map.on('moveend', () => {
@@ -137,7 +133,7 @@ export async function start() {
     clearTimeout(labT); labT = window.setTimeout(syncLabels, 140)
   })
 
-  // taps vs drags: a press that moved, or lasted long, is a pan, never a selection
+  // ignore clicks that were really drags or long presses
   let down = { x: 0, y: 0, t: 0 }
   S.map.getCanvas().addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY, t: performance.now() }), { passive: true })
   S.map.on('click', (e) => {
@@ -153,23 +149,22 @@ export async function start() {
     if (v) return place(v)
     const spotF = spotAt(e.point)
     if (spotF) return spot(spotF)
-    hide() // empty land or sea: only dismisses; countries open from their name label
+    hide() // countries open from their label, not from the shape
   })
-  for (const id of TAP) { // pointer cursor over things you can tap
+  for (const id of TAP) {
     S.map.on('mouseenter', id, () => (S.map.getCanvas().style.cursor = 'pointer'))
     S.map.on('mouseleave', id, () => (S.map.getCanvas().style.cursor = ''))
   }
   let idleT = 0
-  S.map.on('idle', () => { clearTimeout(idleT); idleT = window.setTimeout(syncLabels, 100) }) // clusters settle after data changes
+  S.map.on('idle', () => { clearTimeout(idleT); idleT = window.setTimeout(syncLabels, 100) }) // clusters only settle after the source updates
   S.map.on('load', () => { ready = true; applyPalette(); setSel(selected); refresh(); syncDetail() })
   S.map.on('zoomend', syncDetail)
 
-  // chunked detail loading is MapLibre's tile streaming; this just tells the user while tiles are still arriving
   let loadT = 0
   S.map.on('dataloading', (e: any) => { if (e.sourceId === 'om' && !loadT) loadT = window.setTimeout(() => { $('#load').hidden = false }, 350) })
   S.map.on('idle', () => { clearTimeout(loadT); loadT = 0; $('#load').hidden = true })
 
-  // desktop: the country under the cursor lights up, always with its name; only while zoomed out, never while panning
+  // mouse only
   let hovRaf = 0
   const clearHover = () => { $('#hov').hidden = true; if (ready) setHover('') }
   addEventListener('pointermove', (e) => {
@@ -202,23 +197,23 @@ export async function start() {
   document.addEventListener('click', (e) => { if (!(e.target as Element).closest('#pop,#menu')) popOpen(false) })
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!$('#pop').hidden) { popOpen(false); $('#menu').focus() } else hide() } })
   $<HTMLInputElement>('#imf').onchange = doImport
-  // the desktop webview ignores target=_blank: hand credit links to the system browser
+  // Tauri's webview ignores target=_blank
   if ((window as any).__TAURI_INTERNALS__) document.addEventListener('click', (e) => {
     const a = (e.target as Element).closest<HTMLAnchorElement>('a[target=_blank]')
     if (a) { e.preventDefault(); void import('@tauri-apps/plugin-opener').then((o) => o.openUrl(a.href)) }
   })
-  // map credits stay one tap away (a compact attribution, as OSM allows) instead of a line of text over the map
+  // compact attribution, which the OSM guidelines allow
   $('#attr button').onclick = () => { const o = $('#attr').classList.toggle('open'); $('#attr button').setAttribute('aria-expanded', String(o)) }
-  // lock again after 5 minutes in the background: the key lives only in memory, a reload drops it
+  // relock after 5 min in the background (reload drops the in-memory key)
   let hiddenAt = 0
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) hiddenAt = Date.now()
     else if (hiddenAt && Date.now() - hiddenAt > 5 * 60_000) location.reload()
   })
-  // Safari in a tab may erase site data after 7 days without a visit; an app on the Home Screen keeps it. Say so once.
+  // Safari can evict data for sites not opened in 7 days; installed web apps are exempt
   const nav = navigator as Navigator & { standalone?: boolean }
   if (nav.standalone === false && !(window as any).Capacitor?.isNativePlatform?.() && !ls.get('a2hs')) { ls.set('a2hs', '1'); toast(t('a_a2hs')) }
-  // fetch the city list once while there may be a network, so city search also works offline later
+  // warm the city list cache so search works offline later
   if ('requestIdleCallback' in window) requestIdleCallback(() => void loadCities().catch(() => {})); else setTimeout(() => void loadCities().catch(() => {}), 2000)
   syncToggles()
 }
@@ -227,14 +222,13 @@ const pins = () => ({
   type: 'FeatureCollection' as const,
   features: shown().map((v) => ({ type: 'Feature' as const, properties: { id: v.id }, geometry: { type: 'Point' as const, coordinates: [v.lng, v.lat] } })),
 })
-/** Places that share a trip are joined in date order. */
 const routes = () => ({
   type: 'FeatureCollection' as const,
   features: tripLines(shown()).map((a) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: a.map((v) => [v.lng, v.lat]) } })),
 })
 
 export function refresh() {
-  if (!ready) return // style still loading; the load event refreshes
+  if (!ready) return // the load handler calls us again
   ;(S.map.getSource('v') as ML.GeoJSONSource).setData(pins() as any)
   ;(S.map.getSource('r') as ML.GeoJSONSource).setData(routes() as any)
   S.map.removeFeatureState({ source: 'c' })
@@ -243,7 +237,7 @@ export function refresh() {
   for (const [id, c] of S.counts) S.map.setFeatureState({ source: 'c', id }, { n: c })
   syncLabels()
   fog.setPlaces(S.visits.map((v) => [v.lng, v.lat]))
-  const my = ++fogTok // only the visited countries' outlines are fetched, and only a still-current answer is used
+  const my = ++fogTok // drop stale responses
   visitedPieces([...new Set(S.visits.map((v) => v.country))].filter((n) => byName.has(n)))
     .then((p) => { if (my === fogTok) fog.setVisited(p) }).catch(() => {})
   renderHud()
@@ -252,7 +246,7 @@ export function refresh() {
   if (o) { $('#otd').textContent = `${t('otd')} · ${o.city}, ${o.date.slice(0, 4)}`; $('#otd').onclick = () => place(o) }
   const due = S.visits.length > 0 && Date.now() - Number(ls.get('lastExport') ?? 0) > 30 * 864e5
   const mb = $('#menu')
-  mb.classList.toggle('needs-backup', due) // the middle dot of the menu icon turns amber
+  mb.classList.toggle('needs-backup', due)
   mb.setAttribute('aria-label', due ? `${t('menu')}: ${t('due')}` : t('menu'))
 }
 
@@ -273,7 +267,6 @@ function syncToggles() {
   $('#tg-theme').setAttribute('aria-pressed', String(S.theme === 'light'))
 }
 
-// ---------- hover highlight (countries only) ----------
 let hovCountry = ''
 function setHover(country: string) {
   if (country === hovCountry) return
@@ -282,7 +275,7 @@ function setHover(country: string) {
   S.map.setFilter('hov-fill', f); S.map.setFilter('hov-line', f)
 }
 
-/** The town or landmark nearest to a screen point (within ~16 px), if the detailed map is showing any. */
+/** Closest tappable detail-map feature within 16px of `p`. */
 function spotAt(p: { x: number; y: number }) {
   const layers = TAP.filter((id) => S.map.getLayer(id))
   if (!layers.length) return undefined
@@ -294,12 +287,12 @@ function spotAt(p: { x: number; y: number }) {
 
 export function setSel(name: string | null) {
   selected = name
-  if (!ready) return // applied on load
+  if (!ready) return
   const f: any = ['==', ['get', 'name'], name ?? '']
   for (const id of ['sel-fill', 'sel-glow', 'sel-line']) S.map.setFilter(id, f)
 }
 
-/** Highlight the country, fly so that all of it fits above the card, and only then slide the card in. */
+/** Select a country, fit it above the sheet, then open its card. */
 export function focusCountry(name: string) {
   const c = byName.get(name)
   if (!c) return
@@ -309,18 +302,16 @@ export function focusCountry(name: string) {
   const open = () => { if (!done) { done = true; country(name) } }
   S.map.fitBounds(c.meta.b, { padding: { top: 120, bottom: Math.round(innerHeight * 0.47), left: 28, right: 28 }, maxZoom: 6.5, duration: calm ? 0 : 1000, essential: true })
   S.map.once('moveend', open)
-  setTimeout(open, calm ? 30 : 1400) // already framed: no move, no moveend
+  setTimeout(open, calm ? 30 : 1400) // no moveend fires if the map doesn't need to move
 }
 
-// ---------- detailed map ----------
-// Automatic. The bundled map is fully offline; the detailed map (OpenFreeMap tiles) is added once you zoom in far enough, while the connection
-// is up and not slow, and removed again when it drops (re-checked whenever the connection changes).
+// OpenFreeMap tiles past zoom 4.8, only on a usable connection.
 const online = () => !slow()
 let detailOn = false
 function syncDetail() {
   if (!ready) return
   if (online()) { if (!detailOn && S.map.getZoom() >= 4.8) { detailOn = true; showDetail(S.map, S.pal, uiLang) } }
   else if (detailOn) { detailOn = false; hideDetail(S.map, S.pal) }
-  $('#attr').hidden = !detailOn // OSM data on screen must be credited (ODbL)
+  $('#attr').hidden = !detailOn // ODbL requires attribution
 }
 onNetChange(syncDetail)

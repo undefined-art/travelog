@@ -1,4 +1,4 @@
-/** Save or share a file: native share sheet inside Capacitor, save dialog inside Tauri, Web Share where files are supported, plain download otherwise. */
+/** Share sheet on mobile, save dialog on desktop, Web Share or a download in the browser. */
 export async function saveFile(blob: Blob, name: string) {
   const cap = (window as any).Capacitor
   if (cap?.isNativePlatform?.()) {
@@ -12,7 +12,7 @@ export async function saveFile(blob: Blob, name: string) {
     const { uri } = await Filesystem.writeFile({ path: name, data, directory: Directory.Cache })
     return void (await Share.share({ url: uri }))
   }
-  if ((window as any).__TAURI_INTERNALS__) { // desktop shell: webviews ignore <a download>, so use the native save dialog
+  if ((window as any).__TAURI_INTERNALS__) { // webviews ignore <a download>
     const [{ save }, { writeFile }] = await Promise.all([import('@tauri-apps/plugin-dialog'), import('@tauri-apps/plugin-fs')])
     const path = await save({ defaultPath: name })
     if (path) await writeFile(path, new Uint8Array(await blob.arrayBuffer()))
@@ -24,5 +24,5 @@ export async function saveFile(blob: Blob, name: string) {
   }
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name })
   document.body.append(a); a.click(); a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000) // revoking at once can cancel the download
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000) // revoking right away can cancel the download
 }

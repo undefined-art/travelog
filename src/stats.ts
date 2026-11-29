@@ -1,7 +1,7 @@
 import { km } from './geo'
 import type { Visit } from './types'
 
-export const WORLD_COUNTRIES = 195 // UN members + 2 observers
+export const WORLD_COUNTRIES = 195
 
 export function report(vs: Visit[]) {
   const sorted = [...vs].sort((a, b) => a.date.localeCompare(b.date))
@@ -16,21 +16,20 @@ export function report(vs: Visit[]) {
     pct: Math.round((countries.size / WORLD_COUNTRIES) * 1000) / 10,
     cities: cities.size,
     km: Math.round(dist),
-    laps: Math.round((dist / 40075) * 100) / 100, // times around the equator
+    laps: Math.round((dist / 40075) * 100) / 100,
     byYear,
   }
 }
 
-/** Places grouped by trip name, each group in date order. A Map, because trip names are free text ("constructor", "__proto__" are valid names). */
+/** Places grouped by trip, sorted by date. Map, not object: trip names are user input. */
 export function tripLines(vs: Visit[]): Visit[][] {
   const g = new Map<string, Visit[]>()
   for (const v of vs) if (v.trip) { const a = g.get(v.trip); if (a) a.push(v); else g.set(v.trip, [v]) }
   return [...g.values()].filter((a) => a.length > 1).map((a) => a.sort((x, y) => x.date.localeCompare(y.date)))
 }
 
-/** Visits that happened on today's month-day in an earlier year. */
 export function onThisDay(vs: Visit[], today = new Date()): Visit[] {
-  const md = today.toLocaleDateString('sv').slice(5) // local month-day: UTC would be a day off in the evening or morning
+  const md = today.toLocaleDateString('sv').slice(5) // local date, not UTC
   const y = String(today.getFullYear())
   return vs.filter((v) => v.date.slice(5) === md && v.date.slice(0, 4) !== y)
 }

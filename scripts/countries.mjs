@@ -1,4 +1,4 @@
-// One-off: numeric ISO id (as in world-atlas) -> [ISO2, native common name, ISO 639-3 language] from world-countries
+// Generates src/data/countries.json: ISO numeric id -> [ISO2, native name, language].
 import { createRequire } from 'node:module'
 import { writeFileSync } from 'node:fs'
 const wc = createRequire(import.meta.url)('world-countries')

@@ -1,79 +1,60 @@
-# Store listings
+# Store listing
 
-Screenshots: `docs/screens/iphone-6.9/` (1320×2868, App Store 6.9") and `docs/screens/android/` (1080×2400, Google Play phone). Regenerate them with `npm run screenshots` (needs a network connection).
+Copy for App Store Connect and Google Play.
 
-Privacy policy URL: `https://<your web domain>/privacy.html` (the page ships with the web build, see `public/privacy.html`).
+Screenshots live in `docs/screens/iphone-6.9/` (1320×2868) and `docs/screens/android/` (1080×2400). Run `npm run screenshots` to regenerate them; it needs a network connection for map tiles and photos.
 
-## Common
+The privacy policy URL is `https://<your domain>/privacy.html` once the web app is deployed.
 
-| Field | Value |
+## Basics
+
+| | |
 |---|---|
 | Name | Travelog |
 | Category | Travel (secondary: Lifestyle) |
-| Price | Free, no in-app purchases, no ads |
-| Age rating | 4+ / Everyone (no user-generated content shared with others, no web browsing, no ads) |
+| Price | Free. No in-app purchases, no ads |
+| Age rating | 4+ / Everyone |
 | Copyright | © 2026 Monulph |
-| Support / contact | your developer email (required by both stores, also the contact in the privacy policy) |
+| Support email | still to be added |
 
-## English
+## Listing
 
-**Subtitle (App Store, 30 chars):** Your travels on a private map
+**Subtitle** (App Store, max 30 chars)
+Your travels on a private map
 
-**Short description (Google Play, 80 chars):** Mark the places you have been, keep photos and notes. Encrypted, no account.
+**Short description** (Google Play, max 80 chars)
+Mark the places you've been, keep photos and notes. Encrypted, no account.
 
-**Keywords (App Store, 100 chars):** travel,map,journal,diary,countries,visited,trip,scratch map,postcard,places,offline,private
+**Keywords** (App Store, max 100 chars)
+travel,map,journal,diary,countries,visited,trip,scratch map,postcard,places,offline,private
 
-**Description:**
+**Description**
 
-Travelog is your travel journal on a map.
+Travelog is a travel journal that lives on a map.
 
-Mark the countries and cities you have visited, add the date, photos and a note, and watch the fog lift from the world as you explore it.
+Mark the countries and cities you've been to, add a date, a few photos and a note, and watch the fog clear as you see more of the world.
 
-• A map, not a form. The world is the home screen; tap a country or a place to see your memories there.
-• Fog of war. Places you have not been to stay hidden until you get there.
-• Travel stats: countries, places, kilometres, years and your most visited countries, ready to share as an image.
-• Postcards in five styles from your own photos.
-• Trips: group places and see the route on the map.
-• A detailed map appears when you zoom in on a good connection; offline you keep the full world map.
-• Seven languages, light and dark themes, country names written the way people there write them.
+• The map is the home screen. Tap a country or a pin to see what you saved there.
+• Fog of war hides the places you haven't been yet.
+• Stats for countries, places, distance and years, with your most visited countries. Share them as an image.
+• Turn any place into a postcard, in five styles.
+• Group places into trips and see the route on the map.
+• Zoom in on a good connection and a detailed map fades in. Offline, the whole world map still works.
+• Seven languages, light and dark themes, and country names written the way locals write them.
 
-Private by design. Everything you add is encrypted on your device with a passphrase only you know. No account, no ads, no tracking, no analytics. Export an encrypted backup whenever you like.
+Your journal is encrypted on your device with a passphrase only you know. There's no account, no ads, no tracking and no analytics. Export an encrypted backup whenever you want.
 
-**What's new (1.0.0):** First release.
+**What's new in 1.0.0**
+First release.
 
-## Русский
+## Privacy answers
 
-**Подзаголовок:** Ваши поездки на личной карте
-
-**Краткое описание:** Отмечайте, где были, храните фото и заметки. Шифрование, без аккаунта.
-
-**Ключевые слова:** путешествия,карта,дневник,страны,поездки,открытки,места,офлайн,приватность
-
-**Описание:**
-
-Travelog — дневник путешествий на карте.
-
-Отмечайте страны и города, где побывали, добавляйте дату, фото и заметку и смотрите, как с мира рассеивается туман по мере того, как вы его открываете.
-
-• Карта вместо анкеты. Мир — главный экран: нажмите на страну или место, чтобы увидеть свои воспоминания.
-• Туман войны: неоткрытые места скрыты, пока вы там не побываете.
-• Статистика: страны, места, километры, годы и самые посещаемые страны — можно поделиться картинкой.
-• Открытки в пяти стилях из ваших фото.
-• Поездки: объединяйте места и смотрите маршрут на карте.
-• При приближении и хорошей связи появляется подробная карта; без сети остаётся вся карта мира.
-• Семь языков, светлая и тёмная темы, названия стран так, как их пишут местные жители.
-
-Приватность по умолчанию. Всё, что вы добавляете, шифруется на устройстве парольной фразой, которую знаете только вы. Без аккаунта, рекламы, трекинга и аналитики. Зашифрованную копию можно выгрузить в любой момент.
-
-**Что нового (1.0.0):** Первый выпуск.
-
-## Privacy questionnaires
-
-**App Store, App Privacy:** Data Not Collected. Tracking: No.
+**App Store, App Privacy:** Data Not Collected. No tracking.
 
 **Google Play, Data safety:**
-- Does your app collect or share any of the required user data types? **No.**
-- Is all of the user data collected by your app encrypted in transit? Not applicable (nothing is collected).
-- Do you provide a way for users to request that their data is deleted? Data stays on the device; Menu → Erase all data removes it.
 
-**Export compliance (App Store):** The app uses only standard encryption (AES-GCM via the platform) to protect the user's own data on the device. `ITSAppUsesNonExemptEncryption` is set to `false` in Info.plist.
+- Does the app collect or share any user data? No.
+- Is data encrypted in transit? Not applicable, nothing is collected.
+- Can users request deletion? The data never leaves the device. Menu → Erase all data removes it.
+
+**Export compliance:** The app only uses standard encryption (AES-GCM through the platform) to protect the user's own data on the device. `ITSAppUsesNonExemptEncryption` is `false` in Info.plist.

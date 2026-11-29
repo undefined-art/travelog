@@ -2,23 +2,19 @@ import data from './data/world-meta.json'
 import { simplify } from './geo'
 import { lite } from './net'
 
-// The world is prepared at build time (scripts/world.ts). The main thread holds only this small table;
-// full outlines are fetched on demand and MapLibre's worker downloads/parses the map data itself.
+// Built by scripts/world.ts. Only this small table is bundled; outlines are fetched on demand.
 export interface Meta { n: string; i: number; id: string | null; iso: string | null; c: [number, number]; s: number; b: [[number, number], [number, number]] }
 export const META = data as unknown as Meta[]
 
 type Ring = number[][]
-/** One polygon of a country, with an outline thinned for far zooms and its bounding box (for skipping off-screen work). */
 export interface Piece { bb: [number, number, number, number]; rings: Ring[]; coarse: Ring[] }
 
 const url = (p: string) => new URL(p, document.baseURI).href
 export const worldUrl = () => url('world.geojson')
-/** Flags come from flagcdn.com (small WebP, widths 20/40/80/160/320). The width is chosen for the use; a metered link gets the smallest one. */
 export const flagUrl = (iso: string, w: 40 | 80 | 320 = 80) => `https://flagcdn.com/w${lite() && w === 80 ? 40 : w}/${iso.toLowerCase()}.webp`
 
 const pieces = new Map<string, Piece[]>()
-/** Outlines of the countries the fog reveals. The world file is fetched (it is cached by the browser and the service worker),
- *  only these few countries are kept, and the rest is dropped again. */
+/** Outlines for the given countries only. The world file is cached, so this is cheap after the first call. */
 export async function visitedPieces(names: string[]): Promise<Piece[]> {
   const need = names.filter((n) => !pieces.has(n))
   if (need.length) {
@@ -36,5 +32,4 @@ export async function visitedPieces(names: string[]): Promise<Piece[]> {
 }
 
 export interface World { features: { properties: { name: string }; geometry: { type: string; coordinates: any } }[] }
-/** The whole world file (not kept in memory: callers take what they need). */
 export const fullWorld = (): Promise<World> => fetch(worldUrl()).then((r) => r.json())

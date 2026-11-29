@@ -1,5 +1,4 @@
-# Security and cache headers for the web build (Cloudflare Pages / Netlify format; copy them into any other host's config).
-# The CSP repeats index.html's and adds what a <meta> tag cannot set (frame-ancestors).
+# Cloudflare Pages / Netlify headers. Keep the CSP in sync with index.html.
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob: https://*.wikimedia.org https://flagcdn.com; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; child-src blob:; connect-src 'self' https://tiles.openfreemap.org https://*.wikipedia.org; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
   Strict-Transport-Security: max-age=31536000; includeSubDomains

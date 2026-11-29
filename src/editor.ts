@@ -13,8 +13,6 @@ import { hide, sheet } from './sheet'
 import { $, S, ls } from './state'
 import { place } from './views'
 
-// Add / edit a place.
-// ---------- editor ----------
 export function edit(v: Visit, isNew: boolean) {
   setSel(null)
   let { lat, lng } = v
@@ -33,7 +31,7 @@ export function edit(v: Visit, isNew: boolean) {
   const form = s.querySelector('form')!
   const f = (n: string) => form.elements.namedItem(n) as HTMLInputElement
   const th = s.querySelector<HTMLElement>('.thumbs')!
-  S.cleanup = () => { if (added.length) vault.removePhotos(added) } // unsaved new photos must not linger encrypted on disk
+  S.cleanup = () => { if (added.length) vault.removePhotos(added) } // discard photos added to an unsaved form
 
   const draw = () => {
     th.innerHTML = photos.map((p, i) => `<button type="button" class="x" data-i="${i}" aria-label="${t('del')}"><img data-p="${esc(p)}" alt=""></button>`).join('')
@@ -54,10 +52,10 @@ export function edit(v: Visit, isNew: boolean) {
   autocomplete(f('city'), async (q) => search(await loadCities(), q).map((r) => ({ label: r[0], sub: regionName(r[1]), value: r[0], data: r })), (o) => {
     const r = o.data as City
     f('country').value = isoName.get(r[1]) ?? regionName(r[1]); typedCountry = false
-    lat = r[2]; lng = r[3] // the pin snaps to the chosen city
+    lat = r[2]; lng = r[3]
   })
   const names = countries.map((x) => x.name)
-  let typedCountry = false // true once the user types in the field (a country filled by picking a city is trusted)
+  let typedCountry = false // countries filled in from a city pick are already valid
   f('country').addEventListener('input', () => { typedCountry = true; f('country').setCustomValidity('') })
   autocomplete(f('country'), (q) => rank(names, q).map((n) => ({ label: n, value: n })), () => { typedCountry = false })
   const trips = [...new Set(S.visits.map((x) => x.trip).filter(Boolean) as string[])]
@@ -65,7 +63,7 @@ export function edit(v: Visit, isNew: boolean) {
 
   form.onsubmit = async (e) => {
     e.preventDefault()
-    // a typed country must be one the map knows ("USA" would count as a second country and never be revealed)
+    // free text like "USA" wouldn't match any map country
     let country = f('country').value.trim()
     if (typedCountry && country && !names.includes(country)) {
       const hit = rank(names, country)
@@ -74,11 +72,11 @@ export function edit(v: Visit, isNew: boolean) {
     }
     const nv: Visit = { ...v, lat, lng, city: f('city').value.trim(), country, date: f('date').value, trip: f('trip').value.trim(), note: (form.elements.namedItem('note') as HTMLTextAreaElement).value, photos, updated: Date.now() }
     await vault.save(nv)
-    await vault.removePhotos([...v.photos, ...added].filter((p) => !photos.includes(p))) // photos dropped in this edit, including ones added and removed again before saving
+    await vault.removePhotos([...v.photos, ...added].filter((p) => !photos.includes(p)))
     S.cleanup = null
     S.visits = [...S.visits.filter((x) => x.id !== nv.id), nv]
     refresh(); place(nv)
-    // the passphrase cannot be recovered, so a backup is the only safety net: offer the first one once, early
+    // a lost passphrase means lost data, so nudge for a first backup once
     if (isNew && S.visits.length >= 3 && !ls.get('lastExport') && !ls.get('nudged')) {
       ls.set('nudged', '1')
       if (await confirmBox(t('c_backup', { n: S.visits.length, p: tn('place', S.visits.length) }), t('m_export'))) await doExport()

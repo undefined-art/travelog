@@ -1,5 +1,5 @@
-// Local error journal: nothing is sent anywhere. The user can copy it from the menu and paste it into a bug report.
-// Only the message and the first stack lines are kept (no app data), the last MAX entries, in localStorage so a crash survives the reload.
+// Local error log, never sent anywhere. Copied from the menu for bug reports.
+// Stored in localStorage so it survives a crash and reload.
 const KEY = 'errors', MAX = 20
 export interface Entry { at: string; msg: string; stack?: string }
 

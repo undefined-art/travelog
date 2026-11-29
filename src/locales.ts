@@ -1,5 +1,4 @@
-// Interface strings for the languages beyond English and Russian (those two live in i18n.ts).
-// Machine-assisted translations: have a native speaker review them before a store release in that language.
+// Machine translated. Needs a review by native speakers.
 type Entry = string | string[]
 
 export const de: Record<string, Entry> = {

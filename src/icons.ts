@@ -1,4 +1,3 @@
-// 24px stroke icons (currentColor) for menu and fields.
 const P: Record<string, string> = {
   download: '<path d="M12 3v12m0 0l-4-4m4 4l4-4M4 18v2h16v-2"/>',
   upload: '<path d="M12 15V3m0 0L8 7m4-4l4 4M4 18v2h16v-2"/>',

@@ -18,8 +18,6 @@ import { bindTiles, coords, factRow, hero, lift, longDate, sheet, tiles } from '
 import { slider, sliderUi } from './slider'
 import { $, S, blank, byDate, calm, shown } from './state'
 
-// Cards: stats, a year, a country, a spot on the detailed map, one of your places.
-// ---------- views ----------
 export function statsView() {
   setSel(null); S.year = null; refresh()
   const r = report(S.visits)
@@ -36,15 +34,13 @@ export function statsView() {
   s.querySelectorAll<HTMLButtonElement>('[data-y]').forEach((b) => (b.onclick = () => yearView(b.dataset.y!)))
   s.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => (b.onclick = () => focusCountry(b.dataset.c!)))
   if (S.visits.length) $('#sh').onclick = () => shareStats(null)
-  // the little world map: drawn from the same outlines as the big one, once they are here
   const cv = s.querySelector<HTMLCanvasElement>('.sx-map canvas')!
   void fullWorld().then((w) => {
     if (!cv.isConnected) return
     miniMap(cv, { feats: w.features, names: w.features.map((f) => f.properties.name), visited: new Set(S.visits.map((v) => v.country)), pins: S.visits.map((v) => [v.lng, v.lat] as [number, number]) })
     cv.classList.add('ready')
-  }).catch(() => { /* the numbers still show */ })
+  }).catch(() => { /* the stats still render without the mini map */ })
 }
-/** The countries you logged most places in (up to 5). */
 function topCountries(vs: Visit[]): [string, number][] {
   const n = new Map<string, number>()
   for (const v of vs) if (v.country) n.set(v.country, (n.get(v.country) ?? 0) + 1)
@@ -91,7 +87,7 @@ export function country(name: string) {
   $('#np').onclick = () => edit(blank({ lng: c?.center[0] ?? 0, lat: c?.center[1] ?? 0 }, name), true)
 }
 
-/** A landmark or town tapped on the detailed map: what it is, a photo (online), and a way to log it. */
+/** Card for a town or landmark tapped on the detail map. */
 export function spot(f: ML.MapGeoJSONFeature) {
   setSel(null)
   const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates
@@ -123,13 +119,13 @@ export function place(v: Visit) {
       <button class="pri wide" id="pcs">${ic('share', 18)}${t('share')}</button></div>`, v.city)
   hydrate(s)
   wikiHydrate(s)
-  lift([v.lng, v.lat], 9) // a tapped place opens at city level, where the detailed map takes over
+  lift([v.lng, v.lat], 9)
   $('#ed').onclick = () => edit(v, false)
   $('#a-map').onclick = () => S.map.easeTo({ center: [v.lng, v.lat], zoom: Math.max(S.map.getZoom(), 12), duration: calm ? 0 : 700 })
   const stops: (() => void)[] = []
   const ph = s.querySelector<HTMLElement>('.slider.lead')
   if (ph && v.photos.length > 1) stops.push(slider(ph, { full: true }))
-  // postcards are made when you open the section: one picture per style, one after the other; the one on screen is the file that gets saved
+  // render postcards lazily and one at a time; they're slow on phones
   const iso = flagOf(v.country), pcb = s.querySelector<HTMLElement>('.pcb')!
   const imgs = [...s.querySelectorAll<HTMLImageElement>('.pcv img')], label = s.querySelector('.pcn b')!
   const blobs: (Blob | undefined)[] = [], urls: string[] = []

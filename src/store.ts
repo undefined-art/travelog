@@ -4,7 +4,7 @@ import type { Visit } from './types'
 
 const db = createStore('travelog', 'vault')
 let key: CryptoKey | null = null
-// A running rekey. Every write waits for it, so nothing is sealed with the old key afterwards and nothing deleted gets resurrected.
+// Pending rekey. Writes wait for it so nothing gets sealed with the old key.
 let busy: Promise<unknown> = Promise.resolve()
 
 interface Meta { salt: string; check: Sealed }
@@ -18,13 +18,13 @@ const newMeta = async (pass: string) => {
 export const exists = async () => !!(await get('meta', db))
 
 export async function create(pass: string) {
-  if (await exists()) throw new Error('Vault already exists') // a second tab must not overwrite the first one's key
+  if (await exists()) throw new Error('Vault already exists') // another tab may have created it already
   const { k, meta } = await newMeta(pass)
   key = k
   await set('meta', meta, db)
 }
 
-/** `skipped` counts places that could not be decrypted, so the app can say so instead of hiding them. */
+/** `skipped` is the number of records that failed to decrypt. */
 export async function unlock(pass: string): Promise<{ visits: Visit[]; skipped: number }> {
   const m = (await get('meta', db)) as Meta
   const k = await deriveKey(pass, unb64(m.salt))
@@ -33,18 +33,18 @@ export async function unlock(pass: string): Promise<{ visits: Visit[]; skipped: 
   const visits: Visit[] = []
   let skipped = 0
   for (const r of await getMany((await keys(db)).filter((x) => String(x).startsWith('v:')), db)) {
-    try { visits.push(JSON.parse(await open(k, r as Sealed))) } catch { skipped++ } // one unreadable record must not lock you out of the rest
+    try { visits.push(JSON.parse(await open(k, r as Sealed))) } catch { skipped++ } // don't let one bad record lock out the rest
   }
   return { visits, skipped }
 }
 
-/** Re-encrypts every record under a new passphrase in ONE transaction, so a crash can't leave a half-converted vault. */
+/** Re-encrypts everything under a new passphrase in a single transaction. */
 export function rekey(pass: string) {
   const job = busy.then(async () => {
     const { k, meta } = await newMeta(pass)
     const ks = (await keys(db)).filter((x) => x !== 'meta')
     const vals = await getMany(ks, db)
-    // a record that cannot be read under the old key is left alone, so it cannot block everyone else's conversion
+    // leave unreadable records as they are
     const sealed = await Promise.all(vals.map(async (v) => { try { return await seal(k, await open(key!, v as Sealed)) } catch { return null } }))
     await setMany([...ks.flatMap((x, i) => (sealed[i] ? [[x, sealed[i]] as [IDBValidKey, unknown]] : [])), ['meta', meta]], db)
     key = k
@@ -62,14 +62,14 @@ async function visitById(id: string): Promise<Visit | undefined> {
   try { return r && JSON.parse(await open(key!, r)) } catch { return undefined }
 }
 
-// Photos live in their own encrypted records: startup only decrypts the small visit records.
+// Photos are separate records so unlocking only decrypts the small visit records.
 export async function savePhoto(dataUrl: string, id: string = crypto.randomUUID(), thumb?: string): Promise<string> {
   await busy
   await set('p:' + id, await seal(key!, dataUrl), db)
   if (thumb) await set('t:' + id, await seal(key!, thumb), db)
   return id
 }
-/** Small copy (~360 px) shown in lists and strips, so browsing never decrypts full 1280 px photos. Made on demand when missing. */
+/** ~360px thumbnail, so lists never decrypt full-size photos. */
 export async function getThumb(id: string): Promise<string | undefined> {
   const r = (await get('t:' + id, db)) as Sealed | undefined
   return r && open(key!, r)
@@ -81,8 +81,7 @@ export async function getPhoto(id: string): Promise<string | undefined> {
 }
 export const removePhotos = async (ids: string[]) => { await busy; await delMany(ids.flatMap((i) => ['p:' + i, 't:' + i]), db) }
 
-// Backup file: the places as one sealed block and every photo as its own sealed block, so a big backup is
-// built and checked one photo at a time instead of holding several copies of everything in memory.
+// Each photo is sealed separately so large backups can be built and checked one photo at a time.
 interface ExportFile { app: 'travelog'; v: 3; salt: string; visits: Sealed; photos: (Sealed & { id: string })[] }
 
 export async function exportEnc(vs: Visit[], pass: string): Promise<string> {
@@ -97,7 +96,7 @@ export async function exportEnc(vs: Visit[], pass: string): Promise<string> {
 }
 
 const DATE = /^\d{4}-\d\d-\d\d$/
-/** Backup files can come from other people: keep only well-formed places, with plain string fields. */
+/** Backups are untrusted input: keep well-formed places only. */
 function clean(v: any): Visit | null {
   if (!v || typeof v.id !== 'string' || !Number.isFinite(v.lat) || !Number.isFinite(v.lng)) return null
   const s = (x: unknown) => (typeof x === 'string' ? x : '')
@@ -113,17 +112,17 @@ async function openExport(text: string, pass: string) {
   return { o, k, count: raw.length, visits: raw.map(clean).filter((v): v is Visit => !!v) }
 }
 
-/** Proves a backup is whole: decrypts the places and every photo (one at a time) and returns how many places the file holds. */
+/** Decrypts the whole backup and returns its place count. */
 export async function checkExport(text: string, pass: string): Promise<number> {
   const { o, k, count } = await openExport(text, pass)
   for (const p of o.photos) await open(k, p)
-  return count // what the file holds; a place with a damaged date is repaired on import, not a reason to call the backup bad
+  return count // count raw entries; bad dates get fixed on import
 }
 
-/** Merges a backup in. A place that already exists is only replaced by a newer copy. Returns the resulting places. */
+/** Merges a backup; an existing place is only replaced by a newer copy. */
 export async function importEnc(text: string, pass: string): Promise<Visit[]> {
   const { o, k, visits } = await openExport(text, pass)
-  for (const p of o.photos) await open(k, p) // a damaged photo block must fail the import before anything is written
+  for (const p of o.photos) await open(k, p) // fail before writing anything
   const out: Visit[] = [], applied = new Set<string>()
   for (const v of visits) {
     const cur = await visitById(v.id)

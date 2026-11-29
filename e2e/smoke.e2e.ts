@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// The path that must never break: create a vault, add a place, back it up, erase everything, restore from the backup.
 const pass = async (page: Page, value: string, twice = false) => {
   const d = page.locator('#dlg')
   await d.locator('input[name=a]').fill(value)
@@ -14,7 +13,7 @@ const create = async (page: Page, value: string) => {
 }
 
 test('vault, place, backup, erase, restore', async ({ page }) => {
-  await page.route(/^https?:\/\/(?!localhost)/, (r) => r.abort()) // no outside lookups: the core works offline
+  await page.route(/^https?:\/\/(?!localhost)/, (r) => r.abort()) // everything here should work offline
   page.on('dialog', (d) => d.dismiss())
   await page.goto('/')
   await create(page, 'e2e-vault-pass')

@@ -1,5 +1,5 @@
-// One-off: all-the-cities (GeoNames) -> cities of >= 15k people, most populous first, as "name|ISO2+lat+lng" lines.
-// Coordinates are packed into 3+3 base36 characters ((lat+90)*100 and (lng+180)*100): 0.01 degree precision, 6 bytes instead of ~13.
+// Generates src/data/cities.csv from all-the-cities (population >= 15k, largest first).
+// lat/lng are packed as 3 base36 chars each with 0.01 degree precision.
 import cities from 'all-the-cities'
 import { writeFileSync } from 'node:fs'
 const pack = (n) => Math.round(n).toString(36).padStart(3, '0')

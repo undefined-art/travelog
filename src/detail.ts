@@ -1,8 +1,7 @@
 import type { Map } from 'maplibre-gl'
 import type { Pal } from './theme'
 
-// Detailed map: our own compact style (water, forests, parks, roads, buildings, towns, landmarks) over OpenFreeMap's
-// OpenMapTiles vector tiles. Few layers, flat colours from the app palette: it looks like the app and stays fast.
+// Minimal style for OpenFreeMap's OpenMapTiles, coloured from the app palette.
 export const OFM = 'https://tiles.openfreemap.org'
 const fade = (a: number, b: number): any => ['interpolate', ['linear'], ['zoom'], a, 0, b, 1]
 const width = (...s: number[]): any => ['interpolate', ['exponential', 1.4], ['zoom'], ...s]
@@ -20,7 +19,7 @@ export function detailLayers(p: Pal, lang: string): any[] {
     layout: { 'text-field': name, 'text-font': [bold ? 'Noto Sans Bold' : 'Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], ...size], 'text-max-width': 7 },
     paint: { 'text-color': p.label, 'text-halo-color': p.halo, 'text-halo-width': 1.5 },
   })
-  // OpenMapTiles only carries these from zoom 14; street art and small statues (art_gallery/artwork) are left out as noise
+  // OpenMapTiles has these from z14 only; artwork is too noisy
   const sights = ['castle', 'monument', 'attraction', 'museum', 'zoo', 'viewpoint', 'theme_park']
   const poi: any = ['any', ['in', ['get', 'class'], ['literal', sights]], ['in', ['get', 'subclass'], ['literal', sights]]]
   return [
@@ -43,7 +42,7 @@ export function detailLayers(p: Pal, lang: string): any[] {
 
 const ids = (p: Pal) => detailLayers(p, 'en').map((l) => l.id)
 
-/** At street zoom the OSM water polygons are the coast; the page background becomes land colour and our coarse land fades out. */
+/** At high zoom OSM water draws the coastline, so swap our coarse land for a land-coloured background. */
 function base(map: Map, p: Pal, on: boolean) {
   map.setPaintProperty('bg', 'background-color', on ? ['interpolate', ['linear'], ['zoom'], 4.8, p.bg, 5.6, p.land] : p.bg)
   map.setPaintProperty('land', 'fill-opacity', on ? ['interpolate', ['linear'], ['zoom'], 4.8, 1, 5.6, 0] : 1)
@@ -64,7 +63,6 @@ export function hideDetail(map: Map, p: Pal) {
   base(map, p, false)
 }
 
-/** Theme switch: rebuild the layers with the new palette. */
 export function recolor(map: Map, p: Pal, lang: string, active: boolean) {
   if (!map.getLayer('om-water')) return base(map, p, false)
   for (const id of ids(p).reverse()) map.removeLayer(id)

@@ -10,10 +10,8 @@ import { slider } from './slider'
 import { $, S, app, calm, ui } from './state'
 import { place } from './views'
 
-// The bottom sheet every card opens in, and the building blocks of cards.
 let opener: Element | null = null
 
-// ---------- sheet ----------
 export function sheet(html: string, label = ''): HTMLElement {
   runCleanup()
   const s = $('#sheet')
@@ -44,7 +42,6 @@ export function hide() {
 export const lift = (c?: [number, number], zoom?: number) => S.map.easeTo({ ...(c && { center: c }), ...(zoom && { zoom: Math.max(S.map.getZoom(), zoom) }), padding: { bottom: Math.round(innerHeight * 0.34) }, duration: calm ? 0 : 450 })
 
 interface HeroOpts { title: string; sub: string; q: string; cap?: boolean; std?: string; lang?: string; family?: string; spaced?: boolean }
-/** Card header: the country's own gradient, its flag, and (when allowed) a real photo fading in. */
 export const hero = (c: string, o: HeroOpts) => {
   const l = landmark(c)
   const st = `${o.family && !o.family.startsWith('"Inter Variable"') ? `font-family:${o.family};` : ''}${o.spaced === false ? 'letter-spacing:0;' : ''}`
@@ -58,11 +55,10 @@ export const tiles = (vs: Visit[]) => `<div class="slider tl"><div class="slides
 export const bindTiles = (s: HTMLElement) => {
   const sl = s.querySelector<HTMLElement>('.slider.tl')
   if (sl && sl.querySelectorAll('.tile').length > 1) { const stop = slider(sl); const prev = S.cleanup; S.cleanup = () => { stop(); prev?.() } }
-  hydrate(s) // tiles only show your own thumbnails or the landmark drawing: no outside lookups for places you did not open
+  hydrate(s) // no Wikipedia lookups for tiles, only for the card you open
   s.querySelectorAll<HTMLButtonElement>('.tile').forEach((b) => (b.onclick = () => place(S.visits.find((v) => v.id === b.dataset.id)!)))
 }
 
-/** One row of facts in a place card: an icon, the main text and a quiet second line. */
 export const factRow = (icon: string, main: string, sub = '') => `<li><span class="fi">${ic(icon, 18)}</span><span class="ft2"><b>${esc(main)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></li>`
 export const longDate = (d: string) => { const x = new Date(d + 'T00:00:00'); return isNaN(+x) ? d : x.toLocaleDateString(ui, { day: 'numeric', month: 'long', year: 'numeric' }) }
 export const coords = (lat: number, lng: number) => `${Math.abs(lat).toFixed(3)}° ${lat < 0 ? 'S' : 'N'}, ${Math.abs(lng).toFixed(3)}° ${lng < 0 ? 'W' : 'E'}`

@@ -4,9 +4,9 @@ export interface Visit {
   lng: number
   country: string
   city: string
-  date: string // YYYY-MM-DD, local
+  date: string
   note: string
-  trip?: string // places sharing a trip are joined by a route line
-  photos: string[] // ids of encrypted photo blobs
-  updated?: number // ms since epoch of the last edit; the newer copy wins when importing a backup
+  trip?: string
+  photos: string[] // photo record ids
+  updated?: number // last edit, ms; newer wins on import
 }

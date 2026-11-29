@@ -39,11 +39,11 @@ export const t = (k: string, v: Record<string, string | number> = {}): string =>
   const e = dict[k] ?? en[k] ?? k
   return String(Array.isArray(e) ? e[0] : e).replace(/\{(\w+)\}/g, (_, n) => String(v[n]))
 }
-/** The noun form for a count, e.g. 3 страны / 1 place: forms are [one, few, many] for Russian and [one, other] elsewhere. */
+/** Plural noun for `n`. Forms are [one, few, many] in Russian and [one, other] elsewhere. */
 export function tn(k: string, n: number, l = lang): string {
   const f = (dicts[l][k] ?? en[k]) as string[]
   const cat = new Intl.PluralRules(l).select(n)
   return f[cat === 'one' ? 0 : cat === 'few' ? 1 : f.length - 1]
 }
-/** For tests: every language must carry every English key. */
+/** Keys missing from a translation (used in tests). */
 export const missing = () => Object.entries(dicts).flatMap(([l, d]) => Object.keys(en).filter((k) => !(k in d)).map((k) => `${l}:${k}`))

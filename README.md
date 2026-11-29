@@ -1,83 +1,93 @@
 # Travelog
 
-**Your travels on one private map.**
+A travel journal that lives on a map, and stays on your device.
 
-Mark the countries and cities you have visited, keep photos and notes, watch the fog lift from the world as you explore it, and turn any trip into a postcard. Everything you write is encrypted on your device. No account, no ads, no tracking.
+Pin the cities you've been to, add photos and a note, and watch the fog clear as you see more of the world. Everything is encrypted locally with a passphrase only you know. No account, no ads, no tracking.
 
 <p>
-  <img src="docs/screens/iphone-6.9/1-map.png" width="19%" alt="Map with fog">
+  <img src="docs/screens/iphone-6.9/1-map.png" width="19%" alt="World map with fog">
   <img src="docs/screens/iphone-6.9/2-stats.png" width="19%" alt="Travel stats">
   <img src="docs/screens/iphone-6.9/3-country.png" width="19%" alt="Country card">
   <img src="docs/screens/iphone-6.9/4-place.png" width="19%" alt="Place card">
   <img src="docs/screens/iphone-6.9/5-postcard.png" width="19%" alt="Postcard">
 </p>
 
-## Why Travelog
+## What it does
 
-- **A map, not a form.** The world is the home screen. Tap a country or a city to see your memories there.
-- **Fog of war.** Places you have not been to stay hidden; move over the map and your explored world is revealed.
-- **Your stats, beautifully.** A mini world map, countries / places / distance, years, and your most visited countries. Share it as an image.
-- **Postcards in five styles.** Classic, Polaroid, Stamp, Film and Air mail, with collages when you have several photos.
-- **Photo slider, notes, trips.** Group places into trips and see the route line on the map.
-- **Detailed map when you need it.** Zoom in and roads, parks and landmarks appear automatically on a good connection; offline you keep the full base map.
-- **Seven languages** (English, Russian, German, French, Spanish, Italian, Portuguese), light and dark themes, country names written the way people there write them.
+- The map is the home screen. Tap a country label or a pin to open its card.
+- Countries you haven't visited stay under fog. Move the pointer around to peek.
+- Stats: countries, places, distance and years, with a small world map you can share as an image.
+- Postcards in five styles (Classic, Polaroid, Stamp, Film, Air mail), with a collage when a place has several photos.
+- Trips connect their places with a route line.
+- Zoom in on a decent connection and a detailed map with roads, parks and landmarks fades in. Offline you still have the full world map.
+- English, Russian, German, French, Spanish, Italian and Portuguese. Light and dark themes. Country names are shown the way locals write them.
 
-## Private by design
+## Privacy
 
-- Everything you add is encrypted on the device (Argon2id key derivation, AES-256-GCM).
-- Encrypted backup: export and import a `.travelog` file protected by its own passphrase.
-- No analytics and no accounts. Your places, notes and photos never leave the device.
-- Optional network lookups only for public data: map tiles (OpenFreeMap), place photos (Wikipedia) and flags (flagcdn.com). These services see the lookup (a place name, a country code, the area on screen), nothing else. Pictures are requested smaller on metered or slow connections.
+Places, notes and photos are encrypted on the device (Argon2id + AES-256-GCM) and never uploaded. Backups are `.travelog` files with their own passphrase.
 
-## Platforms
+The app makes a few requests for public data: map tiles from OpenFreeMap, place photos from Wikipedia and flags from flagcdn.com. Those services see what's being looked up (an area of the map, a place name, a country code) and nothing else. The full policy is in [public/privacy.html](public/privacy.html).
 
-One codebase: web app (PWA, works offline), iOS and Android (Capacitor), desktop (Tauri).
+## Running it
 
-## Build from source
-
-Needs Node 22.18 or newer.
+You need Node 22.18 or newer.
 
 ```bash
 npm install
-npm run dev        # dev server
-npm test           # unit tests (vault, backup, geometry, names, ...)
-npm run screenshots   # store screenshots into docs/screens (online)
-npm run e2e        # browser smoke test: vault, place, backup, erase, restore (first run: npx playwright install chromium)
-npm run build      # type-check + production build into dist/
-node scripts/size.mjs   # what the build weighs, by part
+npm run dev
 ```
 
-`dev`, `build` and `test` first run `node scripts/world.ts`, which prepares the world data (`public/world.geojson`, `src/data/world-meta.json`; not committed).
+Other scripts:
 
-Native shells:
+| Command | What it does |
+|---|---|
+| `npm test` | Unit tests (vault, backups, geometry, names, translations) |
+| `npm run e2e` | Playwright smoke test. Run `npx playwright install chromium` the first time |
+| `npm run build` | Type check and production build into `dist/` |
+| `npm run screenshots` | Regenerates the store screenshots in `docs/screens/` (needs network) |
+| `node scripts/size.mjs` | Build size by part |
+
+`dev`, `build` and `test` run `scripts/world.ts` first. It generates `public/world.geojson` and `src/data/world-meta.json`, which aren't committed.
+
+### Mobile and desktop
+
+The same web code runs in Capacitor on iOS and Android and in Tauri on the desktop.
 
 ```bash
-npm run build && npx cap sync      # then open ios/ or android/ in Xcode / Android Studio
-cd src-tauri && cargo tauri dev    # desktop (needs Rust)
+npm run build && npx cap sync   # then open ios/ or android/ in Xcode or Android Studio
+npm run tauri dev               # desktop, needs Rust
 ```
 
 ## Releasing
 
-The version lives in `package.json` only. `npm version patch|minor|major` copies it to iOS and `Cargo.toml` (Android and Tauri read `package.json` directly), commits and tags. Push the tag (`git push --follow-tags`) and `.github/workflows/release.yml` builds draft desktop releases and an Android App Bundle. Signing keys come from repository secrets; for local Android release builds copy `android/keystore.properties.example` to `android/keystore.properties`. Store texts and questionnaire answers are in [docs/STORE.md](docs/STORE.md); the full checklist is in [docs/PRODUCTION.md](docs/PRODUCTION.md), the privacy policy in [public/privacy.html](public/privacy.html) (served at `/privacy.html` with the web app).
+The version number lives in `package.json`:
 
-## Project layout
+```bash
+npm version minor
+git push --follow-tags
+```
 
-- `src/main.ts` lock screen and start-up
-- `src/state.ts` shared state (`S`: places, map, theme, filter) and small helpers
-- `src/mapview.ts` the map screen: layers, theme, hover, selection, detailed map
-- `src/labels.ts` country labels and cluster badges
-- `src/views.ts` cards: stats, year, country, spot, place (with postcards)
-- `src/editor.ts` add / edit a place
-- `src/menu.ts` menu, about & licences, backup export / import
-- `src/sheet.ts`, `src/slider.ts`, `src/photos.ts`, `src/countries.ts` card building blocks, sliders, photos, country list
-- `src/store.ts` the encrypted vault and backups
-- `src/crypto.ts`, `src/kdf.worker.ts` key derivation in a worker
-- `src/fog.ts` fog of war canvas
-- `src/geo.ts` geometry fixes (date line, Antarctica) and outline simplification
-- `src/postcard.ts` postcards and the share image
-- `src/detail.ts` detailed map style
-- `src/net.ts` connection quality checks
+`npm version` updates the iOS project and `Cargo.toml` too, and the pushed tag triggers a draft GitHub release with desktop builds and an Android bundle. Signing setup, store copy and the release checklist are in [docs/PRODUCTION.md](docs/PRODUCTION.md) and [docs/STORE.md](docs/STORE.md).
+
+## Code map
+
+| File | |
+|---|---|
+| `src/main.ts` | Lock screen and startup |
+| `src/state.ts` | Shared state (`S`) and small helpers |
+| `src/mapview.ts` | Map screen: layers, theme, hover, selection, detail map |
+| `src/labels.ts` | Country labels and cluster badges |
+| `src/views.ts` | Cards for stats, years, countries and places |
+| `src/editor.ts` | Add and edit a place |
+| `src/menu.ts` | Menu, About screen, backup export and import |
+| `src/sheet.ts`, `slider.ts`, `photos.ts`, `countries.ts` | Card parts, sliders, photos, country list |
+| `src/store.ts`, `crypto.ts`, `kdf.worker.ts` | Encrypted storage and key derivation |
+| `src/fog.ts` | Fog of war |
+| `src/geo.ts` | Geometry fixes for a flat map and outline simplification |
+| `src/postcard.ts` | Postcards and the stats image |
+| `src/detail.ts` | Detail map style |
+| `src/i18n.ts`, `locales.ts` | Translations |
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Map data © OpenStreetMap contributors (ODbL); other data and library credits are in the app under Menu → About.
+MIT, see [LICENSE](LICENSE). Map data © OpenStreetMap contributors (ODbL). Other credits are in the app under Menu → About.

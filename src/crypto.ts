@@ -1,4 +1,4 @@
-// AES-256-GCM. Key from the passphrase via Argon2id (memory-hard, wasm), computed in a worker.
+// AES-256-GCM with an Argon2id key derived in a worker.
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -15,7 +15,7 @@ const ARGON = { parallelism: 1, iterations: 3, memorySize: 65536, hashLength: 32
 
 async function argon(pass: string, salt: Uint8Array): Promise<Uint8Array> {
   const direct = async () => (await import('hash-wasm')).argon2id({ password: pass, salt, ...ARGON })
-  if (typeof Worker === 'undefined') return direct() // tests (Node) have no Worker
+  if (typeof Worker === 'undefined') return direct() // Node (tests)
   const w = new Worker(new URL('./kdf.worker.ts', import.meta.url), { type: 'module' })
   try {
     return await new Promise<Uint8Array>((res, rej) => { w.onmessage = (e) => res(e.data); w.onerror = () => rej(new Error('kdf worker failed')); w.postMessage({ pass, salt }) })
@@ -24,7 +24,7 @@ async function argon(pass: string, salt: Uint8Array): Promise<Uint8Array> {
 
 export async function deriveKey(pass: string, salt: Uint8Array): Promise<CryptoKey> {
   const raw = await argon(pass, salt)
-  return crypto.subtle.importKey('raw', raw as BufferSource, 'AES-GCM', false, ['encrypt', 'decrypt']) // non-extractable
+  return crypto.subtle.importKey('raw', raw as BufferSource, 'AES-GCM', false, ['encrypt', 'decrypt'])
 }
 
 export interface Sealed { iv: string; ct: string }

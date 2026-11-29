@@ -9,8 +9,6 @@ import { refresh } from './mapview'
 import { sheet } from './sheet'
 import { $, S, ls, today } from './state'
 
-// The settings menu (the things you rarely need), about & licences, backup export and import.
-// ---------- settings menu (the things you rarely need) ----------
 export function renderMenu() {
   const due = S.visits.length > 0 && Date.now() - Number(ls.get('lastExport') ?? 0) > 30 * 864e5
   const item = (id: string, icon: string, label: string, extra = '', cls = '') => `<button id="${id}" class="${cls}">${ic(icon)}<span class="lb">${label}</span>${extra}</button>`
@@ -23,16 +21,16 @@ export function renderMenu() {
     if (!p) return
     await vault.rekey(p); toast(t('a_changed'))
   }
-  $('#lk').onclick = () => location.reload() // drops the in-memory key
+  $('#lk').onclick = () => location.reload()
   $('#ab').onclick = about
   if ($('#er')) $('#er').onclick = async () => {
     try { await navigator.clipboard.writeText(errlog.report(__VERSION__)); errlog.clearLog(); toast(t('a_copied')) } catch { toast(t('a_nocopy')) }
   }
   $('#wp').onclick = async () => { if (await confirmBox(t('c_erase'), t('m_erase'), true)) { await vault.wipe(); location.reload() } }
-  $('#pop').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('#pop').hidden = true; $('#menu').setAttribute('aria-expanded', 'false') })) // the menu closes when you pick something
+  $('#pop').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('#pop').hidden = true; $('#menu').setAttribute('aria-expanded', 'false') }))
 }
 
-// Data and code credits the licences require (ODbL for OSM, CC BY for GeoNames, CC BY-SA for photos, which are credited on each photo).
+// attribution required by the data licences; photos are credited on the photo itself
 const CREDITS: [string, string, string][] = [
   ['OpenStreetMap', '© OpenStreetMap contributors, ODbL', 'https://www.openstreetmap.org/copyright'],
   ['OpenMapTiles', '© OpenMapTiles, CC BY 4.0', 'https://www.openmaptiles.org/'],
@@ -54,11 +52,11 @@ function about() {
 }
 
 export async function doExport() {
-  const pass = await askPass({ title: t('p_export'), again: true, min: 8 }) // a backup leaves the device: it needs a real passphrase too
+  const pass = await askPass({ title: t('p_export'), again: true, min: 8 })
   if (!pass) return
   try {
     const text = await vault.exportEnc(S.visits, pass)
-    // read the whole backup back (places and every photo) before trusting it
+    // decrypt the whole file once before calling it a backup
     if ((await vault.checkExport(text, pass).catch(() => -1)) !== S.visits.length) return void toast(t('a_verify'))
     await saveFile(new Blob([text], { type: 'application/json' }), `travelog-${today()}.travelog`)
     ls.set('lastExport', String(Date.now())); refresh()

@@ -1,4 +1,4 @@
-// Argon2id in its own thread: the lock screen keeps animating while it runs, and its 64 MB are freed when the worker ends.
+// Keeps the UI responsive and frees Argon2's 64 MB when done.
 import { argon2id } from 'hash-wasm'
 
 self.onmessage = async (e: MessageEvent<{ pass: string; salt: Uint8Array }>) => {
