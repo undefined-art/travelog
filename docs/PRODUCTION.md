@@ -16,7 +16,7 @@
 ## P0: без этого в сторы не выйти
 
 > **Статус (2026-11-29).** Всё, что делается в коде, сделано и отмечено [x]. Осталось то, что требует ваших аккаунтов и решений:
-> - выбрать лицензию проекта и положить `LICENSE`; опубликовать [docs/PRIVACY.md](PRIVACY.md) по публичному URL (например, GitHub Pages) и указать его в сторах;
+> - опубликовать [docs/PRIVACY.md](PRIVACY.md) по публичному URL (например, GitHub Pages) и указать его в сторах;
 > - iOS: выбрать Team в Xcode, включить автоматическую подпись, загрузить сборку в TestFlight;
 > - Android: создать ключ (см. `android/keystore.properties.example`), включить Play App Signing, заполнить Data safety;
 > - desktop: сертификаты Apple Developer ID и подпись для Windows, добавить их в secrets репозитория (имена есть в `.github/workflows/release.yml`);
@@ -28,7 +28,7 @@
 - [x] **Атрибуция карты.** Сейчас стоит `attributionControl: false` (`src/main.ts:141`). Лицензия ODbL обязывает показывать «© OpenStreetMap contributors» и «© OpenMapTiles», а OpenFreeMap просит указывать и себя. Нужна маленькая подпись в углу карты, когда включена детальная карта, и раздел «О приложении / Лицензии» в меню.
 - [x] **Фото из Википедии.** Это в основном CC BY-SA, поэтому нужна подпись с автором и лицензией или хотя бы ссылка на файл. В API берём `prop=pageimages` и дописываем `imageinfo` с `extmetadata`.
 - [x] **Данные городов** (`all-the-cities` собран из GeoNames, CC BY 4.0) указать в «Лицензиях». Natural Earth (world-atlas) в общественном достоянии, но его тоже стоит упомянуть.
-- [ ] Положить `LICENSE` в корень, файл с лицензиями сторонних библиотек (`THIRD_PARTY.md` или сгенерировать) и **политику конфиденциальности** по публичному URL. Без неё не примут ни App Store, ни Google Play. Текст почти готов: это раздел «Private by design» из README.
+- [x] Положить `LICENSE` в корень (MIT), файл с лицензиями сторонних библиотек (`THIRD_PARTY.md` или сгенерировать) и **политику конфиденциальности** по публичному URL. Без неё не примут ни App Store, ни Google Play. Текст почти готов: это раздел «Private by design» из README.
 
 ### iOS (`ios/App/App/Info.plist`)
 - [x] Добавить `NSCameraUsageDescription`. `<input type=file accept="image/*">` в WKWebView предлагает «Снять фото», и без этого ключа приложение падает.

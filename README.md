@@ -62,3 +62,7 @@ The version lives in `package.json` only. `npm version patch|minor|major` copies
 - `src/postcard.ts` postcards and the share image
 - `src/detail.ts` detailed map style
 - `src/net.ts` connection quality checks
+
+## License
+
+MIT, see [LICENSE](LICENSE). Map data © OpenStreetMap contributors (ODbL); other data and library credits are in the app under Menu → About.

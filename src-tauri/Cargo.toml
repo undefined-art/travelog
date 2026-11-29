@@ -3,6 +3,7 @@ name = "travelog"
 version = "1.0.0"
 description = "Your travels on one private map"
 authors = ["Travelog"]
+license = "MIT"
 repository = "https://github.com/undefined-art/travelog"
 edition = "2024"
 rust-version = "1.90"
