@@ -35,6 +35,7 @@ Needs Node 22.18 or newer.
 npm install
 npm run dev        # dev server
 npm test           # unit tests (vault, backup, geometry, names, ...)
+npm run e2e        # browser smoke test: vault, place, backup, erase, restore (first run: npx playwright install chromium)
 npm run build      # type-check + production build into dist/
 node scripts/size.mjs   # what the build weighs, by part
 ```

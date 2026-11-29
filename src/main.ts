@@ -19,8 +19,11 @@ import { onThisDay, report, tripLines, WORLD_COUNTRIES } from './stats'
 import { DARK, LIGHT, type Pal } from './theme'
 import type { Visit } from './types'
 import { wikiPhoto } from './wiki'
+import * as errlog from './errlog'
 import { onNetChange, slow } from './net'
 import { flagUrl, fullWorld, META, visitedPieces, worldUrl, type Meta } from './world'
+
+errlog.install()
 
 // The map library is a big separate chunk: the lock screen paints without it, and it downloads while you type the passphrase.
 let maplibregl!: typeof ML
@@ -120,7 +123,7 @@ async function startSafe() {
 async function start() {
   app.innerHTML = `<div id="map"></div>
     <div class="stack"><button id="stat" class="glass hud"></button><button id="otd" class="glass chip" hidden></button></div>
-    <div class="rail"><button id="menu" class="glass fab" aria-label="${t('menu')}" aria-haspopup="true">${ic('dots', 22)}</button>
+    <div class="rail"><button id="menu" class="glass fab" aria-label="${t('menu')}" aria-haspopup="true" aria-expanded="false" aria-controls="pop">${ic('dots', 22)}</button>
       <div class="glass tog">
         <button id="tg-fog" title="${t('t_dim')}" aria-label="${t('t_dim')}">${ic('fog')}</button>
         <button id="tg-theme" title="${t('t_theme')}" aria-label="${t('t_theme')}"></button>
@@ -248,12 +251,18 @@ async function start() {
 
   $('#stat').onclick = statsView
   $('#add').onclick = () => edit(blank(map.getCenter()), true)
-  $('#menu').onclick = () => { renderMenu(); $('#pop').hidden = !$('#pop').hidden }
+  const popOpen = (o: boolean) => { $('#pop').hidden = !o; $('#menu').setAttribute('aria-expanded', String(o)) }
+  $('#menu').onclick = () => { renderMenu(); popOpen(!!$('#pop').hidden) }
   $('#tg-fog').onclick = () => { const on = ls.get('fog') === '0'; ls.set('fog', on ? '1' : '0'); fog.setOn(on); syncLabels(); syncToggles() }
   $('#tg-theme').onclick = () => setTheme(theme === 'dark' ? 'light' : 'dark')
-  document.addEventListener('click', (e) => { if (!(e.target as Element).closest('#pop,#menu')) $('#pop').hidden = true })
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide() })
+  document.addEventListener('click', (e) => { if (!(e.target as Element).closest('#pop,#menu')) popOpen(false) })
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!$('#pop').hidden) { popOpen(false); $('#menu').focus() } else hide() } })
   $<HTMLInputElement>('#imf').onchange = doImport
+  // the desktop webview ignores target=_blank: hand credit links to the system browser
+  if ((window as any).__TAURI_INTERNALS__) document.addEventListener('click', (e) => {
+    const a = (e.target as Element).closest<HTMLAnchorElement>('a[target=_blank]')
+    if (a) { e.preventDefault(); void import('@tauri-apps/plugin-opener').then((o) => o.openUrl(a.href)) }
+  })
   // map credits stay one tap away (a compact attribution, as OSM allows) instead of a line of text over the map
   $('#attr button').onclick = () => { const o = $('#attr').classList.toggle('open'); $('#attr button').setAttribute('aria-expanded', String(o)) }
   // lock again after 5 minutes in the background: the key lives only in memory, a reload drops it
@@ -262,6 +271,9 @@ async function start() {
     if (document.hidden) hiddenAt = Date.now()
     else if (hiddenAt && Date.now() - hiddenAt > 5 * 60_000) location.reload()
   })
+  // Safari in a tab may erase site data after 7 days without a visit; an app on the Home Screen keeps it. Say so once.
+  const nav = navigator as Navigator & { standalone?: boolean }
+  if (nav.standalone === false && !(window as any).Capacitor?.isNativePlatform?.() && !ls.get('a2hs')) { ls.set('a2hs', '1'); toast(t('a_a2hs')) }
   // fetch the city list once while there may be a network, so city search also works offline later
   if ('requestIdleCallback' in window) requestIdleCallback(() => void loadCities().catch(() => {})); else setTimeout(() => void loadCities().catch(() => {}), 2000)
   syncToggles()
@@ -835,6 +847,11 @@ function edit(v: Visit, isNew: boolean) {
     cleanup = null
     visits = [...visits.filter((x) => x.id !== nv.id), nv]
     refresh(); place(nv)
+    // the passphrase cannot be recovered, so a backup is the only safety net: offer the first one once, early
+    if (isNew && visits.length >= 3 && !ls.get('lastExport') && !ls.get('nudged')) {
+      ls.set('nudged', '1')
+      if (await confirmBox(t('c_backup', { n: visits.length, p: tn('place', visits.length) }), t('m_export'))) await doExport()
+    }
   }
   if (!isNew) $('#dl').onclick = async () => {
     if (!(await confirmBox(t('c_delete'), t('del'), true))) return
@@ -849,7 +866,7 @@ function renderMenu() {
   const due = visits.length > 0 && Date.now() - Number(ls.get('lastExport') ?? 0) > 30 * 864e5
   const item = (id: string, icon: string, label: string, extra = '', cls = '') => `<button id="${id}" class="${cls}">${ic(icon)}<span class="lb">${label}</span>${extra}</button>`
   $('#pop').innerHTML = item('ex', 'download', t('m_export'), due ? `<span class="due" title="${t('due')}" aria-label="${t('due')}">${ic('alert', 14)}</span>` : '') + item('im', 'upload', t('m_import')) + item('ky', 'key', t('m_pass')) +
-    item('lk', 'lock', t('m_lock')) + item('ab', 'alert', t('m_about')) + item('wp', 'trash', t('m_erase'), '', 'danger')
+    item('lk', 'lock', t('m_lock')) + item('ab', 'alert', t('m_about')) + (errlog.entries().length ? item('er', 'alert', t('m_errors')) : '') + item('wp', 'trash', t('m_erase'), '', 'danger')
   $('#ex').onclick = doExport
   $('#im').onclick = () => $('#imf').click()
   $('#ky').onclick = async () => {
@@ -859,8 +876,11 @@ function renderMenu() {
   }
   $('#lk').onclick = () => location.reload() // drops the in-memory key
   $('#ab').onclick = about
+  if ($('#er')) $('#er').onclick = async () => {
+    try { await navigator.clipboard.writeText(errlog.report(__VERSION__)); errlog.clearLog(); toast(t('a_copied')) } catch { toast(t('a_nocopy')) }
+  }
   $('#wp').onclick = async () => { if (await confirmBox(t('c_erase'), t('m_erase'), true)) { await vault.wipe(); location.reload() } }
-  $('#pop').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('#pop').hidden = true })) // the menu closes when you pick something
+  $('#pop').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('#pop').hidden = true; $('#menu').setAttribute('aria-expanded', 'false') })) // the menu closes when you pick something
 }
 
 // Data and code credits the licences require (ODbL for OSM, CC BY for GeoNames, CC BY-SA for photos, which are credited on each photo).

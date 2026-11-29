@@ -1,13 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "saving backups and images: the save dialog adds the chosen path to the fs scope",
+  "description": "saving backups and images (the save dialog adds the chosen path to the fs scope); opening credit links in the browser",
   "windows": [
     "main"
   ],
   "permissions": [
     "core:default",
     "dialog:allow-save",
-    "fs:allow-write-file"
+    "fs:allow-write-file",
+    "opener:default"
   ]
 }

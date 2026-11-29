@@ -21,7 +21,7 @@ To show public information, the app contacts these services directly from your d
 | Service | Why | What it receives |
 |---|---|---|
 | OpenFreeMap (tiles.openfreemap.org) | Detailed map when you zoom in | The map area on screen |
-| Wikipedia / Wikimedia (en.wikipedia.org, upload.wikimedia.org) | A photo of the place you open | The place name |
+| Wikipedia / Wikimedia (en./ru.wikipedia.org, upload.wikimedia.org) | A photo of the place you open | The place name |
 | flagcdn.com | Country flags | A country code |
 
 Like any web server, these services also see your IP address and the app's user agent. None of the requests contain your notes, photos, your list of places or anything that identifies you. Their own privacy policies apply. If you are offline, the app works without them.
