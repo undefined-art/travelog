@@ -65,5 +65,5 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew bundleRelease
       # uploaded to Play Console by hand
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: android-aab, path: android/app/build/outputs/bundle/release/*.aab }
