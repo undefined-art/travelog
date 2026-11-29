@@ -55,7 +55,14 @@ The version lives in `package.json` only. `npm version patch|minor|major` copies
 
 ## Project layout
 
-- `src/main.ts` the map screen, cards, editor, menu
+- `src/main.ts` lock screen and start-up
+- `src/state.ts` shared state (`S`: places, map, theme, filter) and small helpers
+- `src/mapview.ts` the map screen: layers, theme, hover, selection, detailed map
+- `src/labels.ts` country labels and cluster badges
+- `src/views.ts` cards: stats, year, country, spot, place (with postcards)
+- `src/editor.ts` add / edit a place
+- `src/menu.ts` menu, about & licences, backup export / import
+- `src/sheet.ts`, `src/slider.ts`, `src/photos.ts`, `src/countries.ts` card building blocks, sliders, photos, country list
 - `src/store.ts` the encrypted vault and backups
 - `src/crypto.ts`, `src/kdf.worker.ts` key derivation in a worker
 - `src/fog.ts` fog of war canvas
