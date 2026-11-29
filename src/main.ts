@@ -129,6 +129,7 @@ async function start() {
     <button id="add" class="glass" aria-label="${t('add')}"><span class="plus">${ic('plus', 22)}</span><span class="lab">${t('add')}</span></button>
     <div id="load" class="glass" hidden><i class="spin"></i>${t('loading')}</div>
     <div id="hov" hidden></div>
+    <p id="attr" hidden><a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></p>
     <div id="sheet" class="glass" role="dialog" tabindex="-1" inert></div>`
 
   renderHud() // show the count at once; the map data below takes a moment
@@ -488,9 +489,10 @@ const hydrate = (root: ParentNode) => root.querySelectorAll<HTMLImageElement>('i
 /** Landmark / city photos from Wikipedia for the place name you opened (smaller on a metered connection; see net.ts). */
 function wikiHydrate(root: ParentNode) {
   root.querySelectorAll<HTMLElement>('[data-q]').forEach(async (el) => {
-    const u = await wikiPhoto(el.dataset.q!)
-    if (!u || !el.isConnected) return
-    el.style.setProperty('--ph', `url("${u.replace(/"/g, '%22')}")`); el.classList.add('ph')
+    const w = await wikiPhoto(el.dataset.q!)
+    if (!w || !el.isConnected) return
+    el.style.setProperty('--ph', `url("${w.src.replace(/"/g, '%22')}")`); el.classList.add('ph')
+    el.insertAdjacentHTML('beforeend', `<a class="credit" href="${esc(w.page)}" target="_blank" rel="noopener noreferrer">${esc(w.credit)}</a>`)
   })
 }
 
@@ -845,7 +847,7 @@ function renderMenu() {
   const due = visits.length > 0 && Date.now() - Number(ls.get('lastExport') ?? 0) > 30 * 864e5
   const item = (id: string, icon: string, label: string, extra = '', cls = '') => `<button id="${id}" class="${cls}">${ic(icon)}<span class="lb">${label}</span>${extra}</button>`
   $('#pop').innerHTML = item('ex', 'download', t('m_export'), due ? `<span class="due" title="${t('due')}" aria-label="${t('due')}">${ic('alert', 14)}</span>` : '') + item('im', 'upload', t('m_import')) + item('ky', 'key', t('m_pass')) +
-    item('lk', 'lock', t('m_lock')) + item('wp', 'trash', t('m_erase'), '', 'danger')
+    item('lk', 'lock', t('m_lock')) + item('ab', 'alert', t('m_about')) + item('wp', 'trash', t('m_erase'), '', 'danger')
   $('#ex').onclick = doExport
   $('#im').onclick = () => $('#imf').click()
   $('#ky').onclick = async () => {
@@ -854,8 +856,30 @@ function renderMenu() {
     await vault.rekey(p); toast(t('a_changed'))
   }
   $('#lk').onclick = () => location.reload() // drops the in-memory key
+  $('#ab').onclick = about
   $('#wp').onclick = async () => { if (await confirmBox(t('c_erase'), t('m_erase'), true)) { await vault.wipe(); location.reload() } }
   $('#pop').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { $('#pop').hidden = true })) // the menu closes when you pick something
+}
+
+// Data and code credits the licences require (ODbL for OSM, CC BY for GeoNames, CC BY-SA for photos, which are credited on each photo).
+const CREDITS: [string, string, string][] = [
+  ['OpenStreetMap', '© OpenStreetMap contributors, ODbL', 'https://www.openstreetmap.org/copyright'],
+  ['OpenMapTiles', '© OpenMapTiles, CC BY 4.0', 'https://www.openmaptiles.org/'],
+  ['OpenFreeMap', 'Map tiles', 'https://openfreemap.org'],
+  ['Natural Earth', 'Country outlines, public domain', 'https://www.naturalearthdata.com'],
+  ['GeoNames', 'City list, CC BY 4.0', 'https://www.geonames.org'],
+  ['Wikipedia / Wikimedia Commons', 'Place photos, credited on each photo', 'https://commons.wikimedia.org'],
+  ['flagcdn.com', 'Flags', 'https://flagcdn.com'],
+  ['MapLibre GL JS', 'BSD-3-Clause', 'https://maplibre.org'],
+  ['hash-wasm', 'MIT', 'https://github.com/Daninet/hash-wasm'],
+  ['idb-keyval', 'Apache-2.0', 'https://github.com/jakearchibald/idb-keyval'],
+  ['Inter', 'SIL Open Font License 1.1', 'https://rsms.me/inter/'],
+  ['Capacitor, Tauri', 'MIT', 'https://capacitorjs.com'],
+]
+function about() {
+  const link = (h: string, x: string) => `<a href="${h}" target="_blank" rel="noopener noreferrer">${esc(x)}</a>`
+  sheet(`<h2 class="pt">Travelog ${esc(__VERSION__)}</h2><p class="meta"><span>${t('about_priv')}</span></p>
+    <h3>${t('credits')}</h3><ul class="facts">${CREDITS.map(([n, d, h]) => `<li><span class="ft2"><b>${link(h, n)}</b><small>${esc(d)}</small></span></li>`).join('')}</ul>`, t('m_about'))
 }
 
 async function doExport() {
@@ -895,6 +919,7 @@ function syncDetail() {
   if (!ready) return
   if (online()) { if (!detailOn && map.getZoom() >= 4.8) { detailOn = true; showDetail(map, pal, uiLang) } }
   else if (detailOn) { detailOn = false; hideDetail(map, pal) }
+  $('#attr').hidden = !detailOn // OSM data on screen must be credited (ODbL)
 }
 onNetChange(syncDetail)
 

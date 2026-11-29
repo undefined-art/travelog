@@ -1,11 +1,13 @@
 {
   "name": "travelog",
   "private": true,
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
+    "version": "node scripts/version.mjs && git add ios/App/App.xcodeproj/project.pbxproj src-tauri/Cargo.toml",
     "predev": "node scripts/world.ts",
     "prebuild": "node scripts/world.ts",
     "pretest": "node scripts/world.ts"

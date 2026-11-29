@@ -1,13 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "enables the default permissions",
+  "description": "saving backups and images: the save dialog adds the chosen path to the fs scope",
   "windows": [
     "main"
   ],
   "permissions": [
     "core:default",
-    "dialog:default",
-    "fs:default"
+    "dialog:allow-save",
+    "fs:allow-write-file"
   ]
 }

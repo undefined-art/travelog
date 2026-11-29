@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Travelog",
-  "version": "0.1.0",
+  "version": "../package.json",
   "identifier": "app.travelog",
   "build": {
     "frontendDist": "../dist",
@@ -13,14 +13,16 @@
     "windows": [
       {
         "title": "Travelog",
-        "width": 800,
-        "height": 600,
+        "width": 1200,
+        "height": 800,
         "resizable": true,
-        "fullscreen": false
+        "fullscreen": false,
+        "minWidth": 400,
+        "minHeight": 560
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob: https://*.wikimedia.org https://flagcdn.com; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; child-src blob:; connect-src 'self' ipc: http://ipc.localhost https://tiles.openfreemap.org https://en.wikipedia.org"
     }
   },
   "bundle": {
@@ -33,8 +35,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "android": {
-      "debugApplicationIdSuffix": ".debug"
-    }
+    "category": "Travel",
+    "shortDescription": "Your travels on one private map",
+    "longDescription": "Mark the countries and cities you have visited, keep photos and notes, and turn trips into postcards. Everything is encrypted on your device.",
+    "copyright": "© 2026 Travelog"
   }
 }

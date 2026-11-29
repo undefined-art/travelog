@@ -1,14 +1,11 @@
 [package]
-name = "app"
-version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
-license = ""
-repository = ""
+name = "travelog"
+version = "1.0.0"
+description = "Your travels on one private map"
+authors = ["Travelog"]
+repository = "https://github.com/undefined-art/travelog"
 edition = "2024"
 rust-version = "1.90"
-
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
 name = "app_lib"

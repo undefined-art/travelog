@@ -48,6 +48,10 @@ npm run build && npx cap sync      # then open ios/ or android/ in Xcode / Andro
 cd src-tauri && cargo tauri dev    # desktop (needs Rust)
 ```
 
+## Releasing
+
+The version lives in `package.json` only. `npm version patch|minor|major` copies it to iOS and `Cargo.toml` (Android and Tauri read `package.json` directly), commits and tags. Push the tag (`git push --follow-tags`) and `.github/workflows/release.yml` builds draft desktop releases and an Android App Bundle. Signing keys come from repository secrets; for local Android release builds copy `android/keystore.properties.example` to `android/keystore.properties`. The full checklist is in [docs/PRODUCTION.md](docs/PRODUCTION.md), the privacy policy in [docs/PRIVACY.md](docs/PRIVACY.md).
+
 ## Project layout
 
 - `src/main.ts` the map screen, cards, editor, menu

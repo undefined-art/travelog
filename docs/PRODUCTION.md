@@ -15,44 +15,53 @@
 
 ## P0: без этого в сторы не выйти
 
+> **Статус (2026-11-29).** Всё, что делается в коде, сделано и отмечено [x]. Осталось то, что требует ваших аккаунтов и решений:
+> - выбрать лицензию проекта и положить `LICENSE`; опубликовать [docs/PRIVACY.md](PRIVACY.md) по публичному URL (например, GitHub Pages) и указать его в сторах;
+> - iOS: выбрать Team в Xcode, включить автоматическую подпись, загрузить сборку в TestFlight;
+> - Android: создать ключ (см. `android/keystore.properties.example`), включить Play App Signing, заполнить Data safety;
+> - desktop: сертификаты Apple Developer ID и подпись для Windows, добавить их в secrets репозитория (имена есть в `.github/workflows/release.yml`);
+> - выбрать хостинг для PWA; `public/_headers` уже подходит для Cloudflare Pages и Netlify.
+>
+> Сделано в коде: подпись OSM/OpenMapTiles/OpenFreeMap на карте, когда видна детальная карта; автор и лицензия на каждом фото из Википедии; экран «О приложении» с лицензиями данных и библиотек; разрешения камеры и фотоплёнки, `arm64`, декларация шифрования и манифест приватности для iOS; подпись релиза, minify и AAB для Android; CSP, размер окна, узкие права fs и метаданные для Tauri; иконки и сплеши из `public/icon.svg` на всех платформах; одна версия в `package.json` (`npm version` разносит её по платформам); CI и релиз по тегу; заголовки хостинга и PNG-иконки PWA.
+
 ### Юридическое и лицензии
-- [ ] **Атрибуция карты.** Сейчас стоит `attributionControl: false` (`src/main.ts:141`). Лицензия ODbL обязывает показывать «© OpenStreetMap contributors» и «© OpenMapTiles», а OpenFreeMap просит указывать и себя. Нужна маленькая подпись в углу карты, когда включена детальная карта, и раздел «О приложении / Лицензии» в меню.
-- [ ] **Фото из Википедии.** Это в основном CC BY-SA, поэтому нужна подпись с автором и лицензией или хотя бы ссылка на файл. В API берём `prop=pageimages` и дописываем `imageinfo` с `extmetadata`.
-- [ ] **Данные городов** (`all-the-cities` собран из GeoNames, CC BY 4.0) указать в «Лицензиях». Natural Earth (world-atlas) в общественном достоянии, но его тоже стоит упомянуть.
+- [x] **Атрибуция карты.** Сейчас стоит `attributionControl: false` (`src/main.ts:141`). Лицензия ODbL обязывает показывать «© OpenStreetMap contributors» и «© OpenMapTiles», а OpenFreeMap просит указывать и себя. Нужна маленькая подпись в углу карты, когда включена детальная карта, и раздел «О приложении / Лицензии» в меню.
+- [x] **Фото из Википедии.** Это в основном CC BY-SA, поэтому нужна подпись с автором и лицензией или хотя бы ссылка на файл. В API берём `prop=pageimages` и дописываем `imageinfo` с `extmetadata`.
+- [x] **Данные городов** (`all-the-cities` собран из GeoNames, CC BY 4.0) указать в «Лицензиях». Natural Earth (world-atlas) в общественном достоянии, но его тоже стоит упомянуть.
 - [ ] Положить `LICENSE` в корень, файл с лицензиями сторонних библиотек (`THIRD_PARTY.md` или сгенерировать) и **политику конфиденциальности** по публичному URL. Без неё не примут ни App Store, ни Google Play. Текст почти готов: это раздел «Private by design» из README.
 
 ### iOS (`ios/App/App/Info.plist`)
-- [ ] Добавить `NSCameraUsageDescription`. `<input type=file accept="image/*">` в WKWebView предлагает «Снять фото», и без этого ключа приложение падает.
-- [ ] Заменить в `UIRequiredDeviceCapabilities` `armv7` на `arm64`, иначе предупреждение или отказ при загрузке.
-- [ ] Добавить `ITSAppUsesNonExemptEncryption = false`: шифрование только локальное, стандартными алгоритмами, под исключение подходит. Иначе каждая сборка будет спрашивать про экспортный контроль.
-- [ ] Добавить `PrivacyInfo.xcprivacy` для самого приложения: трекинга нет, данные не собираются. Проверить, что манифесты плагинов Capacitor подтягиваются.
+- [x] Добавить `NSCameraUsageDescription`. `<input type=file accept="image/*">` в WKWebView предлагает «Снять фото», и без этого ключа приложение падает.
+- [x] Заменить в `UIRequiredDeviceCapabilities` `armv7` на `arm64`, иначе предупреждение или отказ при загрузке.
+- [x] Добавить `ITSAppUsesNonExemptEncryption = false`: шифрование только локальное, стандартными алгоритмами, под исключение подходит. Иначе каждая сборка будет спрашивать про экспортный контроль.
+- [x] Добавить `PrivacyInfo.xcprivacy` для самого приложения: трекинга нет, данные не собираются. Проверить, что манифесты плагинов Capacitor подтягиваются.
 - [ ] Выставить Team, автоматическую подпись, иконку 1024 и сплеш (сейчас шаблонные `Splash.imageset`). Ориентации на iPhone и iPad проверить вживую.
 
 ### Android (`android/app/build.gradle`)
-- [ ] Release `signingConfig` из `keystore.properties` или переменных окружения. Ключ и пароли в git не попадают, добавить их в `.gitignore`.
+- [x] Release `signingConfig` из `keystore.properties` или переменных окружения. Ключ и пароли в git не попадают, добавить их в `.gitignore`.
 - [ ] Собирать `bundleRelease` (AAB) и подключить Play App Signing.
-- [ ] Включить `minifyEnabled true` и `shrinkResources true`, проверить правила ProGuard для Capacitor.
-- [ ] Адаптивная иконка и сплеш вместо шаблонных (`@capacitor/assets` из `public/icon.svg`).
+- [x] Включить `minifyEnabled true` и `shrinkResources true`, проверить правила ProGuard для Capacitor.
+- [x] Адаптивная иконка и сплеш вместо шаблонных (`@capacitor/assets` из `public/icon.svg`).
 - [ ] Заполнить в Play Console анкету Data safety: «данные не собираются и не передаются».
 
 ### Tauri (desktop)
-- [ ] `tauri.conf.json`: `csp: null` заменить на ту же политику, что в `index.html`. Окно 800×600 сделать больше и задать `minWidth`/`minHeight`.
-- [ ] `Cargo.toml`: поменять `name = "app"`, `description = "A Tauri App"`, `authors = ["you"]` и пустую `license` на настоящие значения.
-- [ ] Права: `fs:default` не даёт писать по пути из диалога сохранения. Нужен `fs:allow-write-file` с подходящим scope. Экспорт копии на собранном релизе проверить по-настоящему.
+- [x] `tauri.conf.json`: `csp: null` заменить на ту же политику, что в `index.html`. Окно 800×600 сделать больше и задать `minWidth`/`minHeight`.
+- [x] `Cargo.toml`: поменять `name = "app"`, `description = "A Tauri App"`, `authors = ["you"]` и пустую `license` на настоящие значения.
+- [x] Права: `fs:default` не даёт писать по пути из диалога сохранения. Нужен `fs:allow-write-file` с подходящим scope. Экспорт копии на собранном релизе проверить по-настоящему.
 - [ ] Подпись и нотаризация для macOS (Developer ID), подпись для Windows. Решить, нужен ли `tauri-plugin-updater`.
 
 ### Версии
-- [ ] Версию хранить в одном месте, `package.json` (сейчас поля `version` там нет). Из неё берутся Tauri `version`, Android `versionCode`/`versionName`, iOS `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION`. Хватит маленького `scripts/version.mjs` или `npm version` с хуком.
-- [ ] Сейчас версии расходятся: Tauri 0.1.0, Android 1.0 (код 1), iOS 1.0 (сборка 1). Для старта выставить везде 1.0.0.
+- [x] Версию хранить в одном месте, `package.json` (сейчас поля `version` там нет). Из неё берутся Tauri `version`, Android `versionCode`/`versionName`, iOS `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION`. Хватит маленького `scripts/version.mjs` или `npm version` с хуком.
+- [x] Сейчас версии расходятся: Tauri 0.1.0, Android 1.0 (код 1), iOS 1.0 (сборка 1). Для старта выставить везде 1.0.0.
 
 ### CI/CD
-- [ ] GitHub Actions на каждый PR: `npm ci`, `npm run build` (там уже есть `tsc`), `npm test`.
+- [x] GitHub Actions на каждый PR: `npm ci`, `npm run build` (там уже есть `tsc`), `npm test`.
 - [ ] Релиз по тегу `v*`: веб-сборка с деплоем, Tauri через `tauri-action` для macOS/Windows/Linux, Android AAB. Для iOS fastlane или Xcode Cloud. Секреты подписи хранить только в secrets репозитория.
 
 ### Веб-хостинг (PWA)
 - [ ] Выбрать хостинг (Cloudflare Pages, Netlify и т.п.) и отдавать CSP **заголовком**: `frame-ancestors` в meta-теге не работает. Плюс HSTS, `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, `Permissions-Policy`.
-- [ ] Для `sw.js` и `index.html` поставить `Cache-Control: no-cache`, для `assets/*` поставить immutable.
-- [ ] В манифест добавить PNG-иконки 192 и 512, отдельную maskable-иконку, `id`, `start_url`, `scope`, `lang`, `description` и скриншоты. Сейчас там один SVG с `any maskable`, а iOS и часть Android-лаунчеров SVG не берут.
+- [x] Для `sw.js` и `index.html` поставить `Cache-Control: no-cache`, для `assets/*` поставить immutable.
+- [x] В манифест добавить PNG-иконки 192 и 512, отдельную maskable-иконку, `id`, `start_url`, `scope`, `lang`, `description` и скриншоты. Сейчас там один SVG с `any maskable`, а iOS и часть Android-лаунчеров SVG не берут.
 
 ## P1: качество перед публичным запуском
 

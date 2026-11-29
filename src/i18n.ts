@@ -12,7 +12,7 @@ const en: Record<string, Entry> = {
   p_export: 'Passphrase for the export file (can differ from the vault one):', p_import: 'Passphrase of the export file:', p_new: 'New passphrase (8+ characters):',
   a_imported: 'Imported {n} places', a_badfile: 'Could not decrypt: wrong passphrase or damaged file', a_verify: 'Backup file failed verification. Do not rely on it; try again.',
   a_exported: 'Backup saved and verified ({n} places).', a_changed: 'Passphrase changed.', a_short: 'Use at least 8 characters.', a_photo: 'Could not read this photo.',
-  s_classic: 'Classic', s_polaroid: 'Polaroid', s_stamp: 'Stamp', s_film: 'Film', on_map: 'On map', all: 'All', s_air: 'Air mail', top: 'Most visited', saved: 'Saved', explored: 'explored', lm: 'Landmark',
+  s_classic: 'Classic', s_polaroid: 'Polaroid', s_stamp: 'Stamp', s_film: 'Film', on_map: 'On map', all: 'All', s_air: 'Air mail', top: 'Most visited', saved: 'Saved', explored: 'explored', lm: 'Landmark', m_about: 'About & licences', credits: 'Data and software', about_priv: 'Your places, notes and photos are encrypted and stay on this device.',
 }
 const ru: Record<string, Entry> = {
   create: 'Создать', unlock: 'Открыть', passphrase: 'Парольная фраза', unlocking: 'Открываю…', wrong: 'Неверная парольная фраза',
@@ -27,7 +27,7 @@ const ru: Record<string, Entry> = {
   p_export: 'Парольная фраза для файла экспорта (может отличаться от основной):', p_import: 'Парольная фраза файла экспорта:', p_new: 'Новая парольная фраза (от 8 символов):',
   a_imported: 'Импортировано мест: {n}', a_badfile: 'Не удалось расшифровать: неверная фраза или повреждённый файл', a_verify: 'Файл копии не прошёл проверку. Не полагайтесь на него, повторите.',
   a_exported: 'Копия сохранена и проверена (мест: {n}).', a_changed: 'Фраза изменена.', a_short: 'Нужно не меньше 8 символов.', a_photo: 'Не удалось прочитать это фото.',
-  s_classic: 'Классика', s_polaroid: 'Полароид', s_stamp: 'Марка', s_film: 'Плёнка', on_map: 'На карте', all: 'Все', s_air: 'Авиапочта', top: 'Чаще всего', saved: 'Сохранено', explored: 'исследовано', lm: 'Достопримечательность',
+  s_classic: 'Классика', s_polaroid: 'Полароид', s_stamp: 'Марка', s_film: 'Плёнка', on_map: 'На карте', all: 'Все', s_air: 'Авиапочта', top: 'Чаще всего', saved: 'Сохранено', explored: 'исследовано', lm: 'Достопримечательность', m_about: 'О приложении', credits: 'Данные и программы', about_priv: 'Ваши места, заметки и фото зашифрованы и остаются на этом устройстве.',
 }
 const lang = navigator.language.toLowerCase().startsWith('ru') ? 'ru' : 'en'
 const dict = lang === 'ru' ? ru : en
