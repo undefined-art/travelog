@@ -29,7 +29,7 @@
     "maplibre-gl": "^6.18.0"
   },
   "devDependencies": {
-    "@capacitor/android": "^8.6.2",
+    "@capacitor/android": "^9.0.0",
     "@capacitor/cli": "^8.6.2",
     "@capacitor/ios": "^8.6.2",
     "@playwright/test": "^1.65.1",
