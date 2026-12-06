@@ -30,7 +30,7 @@
   },
   "devDependencies": {
     "@capacitor/android": "^8.6.2",
-    "@capacitor/cli": "^8.6.2",
+    "@capacitor/cli": "^9.0.0",
     "@capacitor/ios": "^8.6.2",
     "@playwright/test": "^1.65.1",
     "@tauri-apps/cli": "^2.12.4",
